@@ -1,0 +1,11 @@
+.venv/
+.cache/
+__pycache__/
+.pytest_cache/
+exports/
+
+# Lead data and builds never go to GitHub
+*.xlsx
+*.csv
+*.zip
+.env*

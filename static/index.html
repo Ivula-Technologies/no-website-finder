@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>No Website Finder</title>
+<style>
+:root{--bg:#f5f6f3;--card:#fff;--ink:#1b2420;--soft:#5b6861;--line:#d9dfda;--brand:#1f4d3a;--on:#fff;--tint:#e6efe9;--bad:#a3341f}
+@media(prefers-color-scheme:dark){:root{--bg:#141a17;--card:#1c2420;--ink:#e9efeb;--soft:#a0aea6;--line:#334039;--brand:#8fd0ae;--on:#10211a;--tint:#263a30;--bad:#f09a86}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1240px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:28px;line-height:1.2;margin:0 0 4px}
+p{margin:0}.soft{color:var(--soft)}
+form{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;margin:24px 0;display:grid;gap:18px}
+.row{display:flex;flex-wrap:wrap;gap:16px;align-items:end}
+label.f{display:grid;gap:5px;font-size:14px;font-weight:600}
+input,select,button{font:inherit;color:inherit}
+input[type=text],select{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:9px 11px;min-height:44px}
+#city{width:min(320px,80vw)}
+.pick{position:relative}
+#hits{position:absolute;z-index:5;top:100%;left:0;right:0;margin:4px 0 0;padding:4px;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:7px;font-weight:400;box-shadow:0 8px 24px #0003}
+#hits li{padding:8px 10px;border-radius:5px;cursor:pointer}#hits li[aria-selected=true],#hits li:hover{background:var(--tint)}
+fieldset{border:0;margin:0;padding:0}legend{font-size:14px;font-weight:600;padding:0;margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{border:1px solid var(--line);border-radius:7px;padding:7px 12px;font-size:14px;cursor:pointer}
+.chips input{position:absolute;opacity:0}
+.chips label:has(:checked){background:var(--tint);border-color:var(--brand)}
+.chips label:has(:focus-visible),button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tick{display:flex;gap:8px;align-items:center;min-height:44px}.tick input{width:18px;height:18px;accent-color:var(--brand)}
+button{border:1px solid var(--line);background:var(--card);border-radius:7px;padding:9px 16px;min-height:44px;cursor:pointer;font-weight:600}
+button.main{background:var(--brand);color:var(--on);border-color:var(--brand)}button:disabled{opacity:.55;cursor:default}
+#msg{min-height:24px;margin-bottom:12px}#msg.bad{color:var(--bad)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+#count{font-size:22px;font-weight:700}
+.wrap{overflow:auto;max-height:70vh;background:var(--card);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{position:sticky;top:0;background:var(--card);white-space:nowrap}
+td.n{white-space:nowrap;font-variant-numeric:tabular-nums}td small{color:var(--soft);display:block}
+td.e{overflow-wrap:anywhere;min-width:180px}
+a{color:var(--brand)}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>No Website Finder</h1>
+<p class="soft">Find small US businesses with no website of their own, and export their contact details.</p>
+
+<form id="form">
+  <div class="row">
+    <label class="f">Search
+      <select id="mode"><option value="city">Around a city</option><option value="state">A whole state</option></select></label>
+    <label class="f pick" id="cityBox">City or town
+      <input type="text" id="city" placeholder="Chattanooga, TN" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits">
+      <ul id="hits" role="listbox" hidden></ul></label>
+    <label class="f" id="radiusBox">Within
+      <select id="radius"><option value="5">5 miles</option><option value="10" selected>10 miles</option><option value="25">25 miles</option><option value="50">50 miles</option></select></label>
+    <label class="f" id="stateBox" hidden>State <select id="state"></select></label>
+  </div>
+  <fieldset><legend>Business types <span class="soft" style="font-weight:400">(pick none for all)</span></legend><div class="chips" id="types"></div></fieldset>
+  <div class="row">
+    <label class="tick"><input type="checkbox" id="phone" checked> Must have a phone number</label>
+    <label class="tick"><input type="checkbox" id="email"> Must have an email</label>
+    <button class="main" id="go">Find businesses</button>
+  </div>
+</form>
+
+<p id="msg" role="status"></p>
+<section id="out" hidden>
+  <p id="count"></p>
+  <p class="soft" id="funnel"></p>
+  <div class="bar">
+    <button class="main" id="xlsx">Download Excel</button>
+    <button id="sheets">Copy for Google Sheets</button>
+    <button id="csv">Download CSV</button>
+    <button id="check">Double-check for websites</button>
+  </div>
+  <div class="wrap" tabindex="0" aria-label="Results"><table>
+    <thead><tr><th>Business</th><th>Phone</th><th>Email</th><th>Address</th><th>Online</th></tr></thead>
+    <tbody id="body"></tbody></table></div>
+  <p class="soft" id="more" style="margin-top:10px"></p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), num=n=>(n||0).toLocaleString();
+let chosen=null, result=null, total=0, hits=[], active=-1, timer, reqNo=0;
+function say(text,bad){$('msg').textContent=text;$('msg').className=bad?'bad':''}
+async function api(url,body){
+  let r; try{r=await fetch(url,body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}
+  catch{throw Error('The app is not running. Start it again, then retry.')}
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok)throw Error(data.error||(r.status==404?'That search has expired. Run it again.':'Something went wrong. Please try again.'));
+  return data}
+function el(tag,text,props){const e=document.createElement(tag);if(text!=null)e.textContent=text;return Object.assign(e,props)}
+const cityLabel=c=>`${c.name}, ${c.state}`;
+
+api('/api/options').then(o=>{
+  for(const[k,v]of Object.entries(o.states))$('state').append(el('option',v,{value:k}));
+  for(const t of o.types){const l=el('label');l.append(el('input',null,{type:'checkbox',value:t}),t);$('types').append(l)}
+}).catch(e=>say(e.message,true));
+
+$('mode').onchange=()=>{const s=$('mode').value=='state';$('cityBox').hidden=$('radiusBox').hidden=s;$('stateBox').hidden=!s};
+function closeHits(){$('hits').hidden=true;$('city').setAttribute('aria-expanded','false');active=-1}
+function pick(c){chosen=c;$('city').value=cityLabel(c);closeHits()}
+function drawHits(){
+  $('hits').replaceChildren(...hits.map((c,i)=>{const l=el('li',cityLabel(c)+(c.county?` (${c.county})`:''),{role:'option'});
+    l.setAttribute('aria-selected',i==active);l.onmousedown=e=>{e.preventDefault();pick(c)};return l}));
+  $('hits').hidden=!hits.length;$('city').setAttribute('aria-expanded',!!hits.length)}
+$('city').oninput=()=>{chosen=null;clearTimeout(timer);const n=++reqNo;
+  timer=setTimeout(async()=>{try{const h=await api('/api/cities?q='+encodeURIComponent($('city').value));
+    if(n==reqNo&&!chosen){hits=h;active=-1;drawHits()}}catch(e){say(e.message,true)}},180)};
+$('city').onkeydown=e=>{if($('hits').hidden)return;
+  if(e.key=='ArrowDown'||e.key=='ArrowUp'){e.preventDefault();active=(active+(e.key=='ArrowDown'?1:-1)+hits.length)%hits.length;drawHits()}
+  else if(e.key=='Enter'&&active>=0){e.preventDefault();pick(hits[active])}
+  else if(e.key=='Escape')closeHits()};
+$('city').onblur=closeHits;
+
+$('form').onsubmit=async e=>{e.preventDefault();closeHits();clearTimeout(timer);reqNo++;
+  const q={types:[...document.querySelectorAll('#types :checked')].map(x=>x.value),need_phone:$('phone').checked,need_email:$('email').checked};
+  $('go').disabled=true;$('out').hidden=true;
+  try{
+    if($('mode').value=='state'){q.state=$('state').value;say('Searching the whole state. Large states can take a few minutes…')}
+    else{
+      say('Searching…');
+      if(!chosen){const h=await api('/api/cities?q='+encodeURIComponent($('city').value));
+        if(!h.length)throw Error('No US city by that name. Try "City, ST".');pick(h[0])}
+      Object.assign(q,{lat:chosen.lat,lon:chosen.lon,radius:$('radius').value,label:cityLabel(chosen)})}
+    result=await api('/api/search',q);total=result.stats.leads;show();
+    say(total?'':'Nothing matched. Try a larger radius, more business types, or untick a contact requirement.');
+  }catch(err){say(err.message,true)}
+  $('go').disabled=false};
+
+function show(){
+  const s=result.stats;$('out').hidden=!total;
+  $('count').textContent=`${num(total)} ${total==1?'business':'businesses'} without a website`;
+  $('funnel').textContent=`From ${num(s.scanned)} places, ${num(s.no_website)} listed no website. Removed: ${num(s.has_site_elsewhere)} with signs of a site, ${num(s.chain)} chains, ${num(s.not_business)} churches, parks and similar, ${num(s.closed_or_doubtful)} closed or doubtful, ${num(s.no_contact)} missing the contact details you need, ${num(s.duplicate)} duplicates${s.other_type?`, ${num(s.other_type)} other types`:''}.`;
+  $('body').replaceChildren(...result.leads.map(l=>{const tr=el('tr');
+    const a=el('td',l.name);a.append(el('small',l.category));
+    const o=el('td',null,{className:'n'});if(/^https?:/.test(l.social))o.append(el('a','Social page',{href:l.social,target:'_blank',rel:'noopener'}),el('br'));
+    o.append(el('a','Google it',{href:l.search_url,target:'_blank',rel:'noopener'}));
+    tr.append(a,el('td',l.phone,{className:'n'}),el('td',l.email,{className:'e'}),el('td',[l.address,l.city,[l.state,l.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')),o);return tr}));
+  $('more').textContent=total>result.leads.length?`Showing the first ${num(result.leads.length)}. Exports include all ${num(total)}.`:''}
+
+$('xlsx').onclick=()=>location.href=`/download/${result.id}.xlsx`;
+$('csv').onclick=()=>location.href=`/download/${result.id}.csv`;
+$('sheets').onclick=async()=>{
+  try{
+    // Safari only allows the copy if the clipboard is claimed before the data arrives.
+    const text=fetch(`/download/${result.id}.tsv`).then(r=>{if(!r.ok)throw Error();return r.blob()}).then(b=>new Blob([b],{type:'text/plain'}));
+    await navigator.clipboard.write([new ClipboardItem({'text/plain':text})]);
+    say('Copied. ');$('msg').append(el('a','Open a new Google Sheet',{href:'https://sheets.new',target:'_blank',rel:'noopener'}),', click cell A1 and paste.');
+  }catch{say('Could not copy. Download the Excel file and open it in Google Sheets with File > Import.',true)}};
+
+$('check').onclick=async()=>{
+  const r=result,ids=r.leads.map(l=>l.id),n=ids.length;let removed=0;$('check').disabled=$('go').disabled=true;
+  try{for(let i=0;i<n;i+=20){
+      say(`Checking ${num(Math.min(i+20,n))} of ${num(n)}… ${removed} had a website`);
+      const d=await api('/api/check/'+r.id,{ids:ids.slice(i,i+20),first:i==0});
+      removed+=Object.keys(d.found).length;total=d.remaining;r.leads=r.leads.filter(l=>!(l.id in d.found));
+      if(Object.keys(d.found).length)show()}
+    say(`Checked ${num(n)}. Removed ${removed} that turned out to have a website.`)
+  }catch(e){say(e.message,true)}
+  $('check').disabled=$('go').disabled=false};
+</script>
+</body>
+</html>
