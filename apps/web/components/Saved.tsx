@@ -1,5 +1,5 @@
 "use client";
-import { fill, STATUSES, type SavedLead, type Status } from "@finder/core";
+import { fill, STATUSES, type SavedLead, type Sender, type Status } from "@finder/core";
 import { useEffect, useRef, useState } from "react";
 import type { Message } from "@/components/Finder";
 import { LeadCells, LeadHead, LeadTable } from "@/components/LeadTable";
@@ -18,6 +18,8 @@ export function Saved({ store, status, setStatus, say }: Props) {
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [emailing, setEmailing] = useState<SavedLead[]>();
+  const [sender, setSender] = useState<Sender>();
+  useEffect(() => { outreachSettings().then((r) => setSender(r.sender), () => {}); }, []);
   async function run(work: () => Promise<unknown>) {
     setBusy(true);
     try { await work(); } catch (e) { say({ text: e instanceof Error ? e.message : "That didn't save. Please try again.", bad: true }); }
@@ -48,7 +50,7 @@ export function Saved({ store, status, setStatus, say }: Props) {
         <LeadTable label="My leads">
           <LeadHead last={["Design", "Status", "Notes"]} first={<input type="checkbox" aria-label="Select everyone who can be emailed" className="accent-primary size-4"
             checked={allPicked} disabled={!open.length} onChange={() => setPicked(allPicked ? new Set() : new Set(open.map((l) => l.id)))} />} />
-          <tbody>{leads.map((l) => <SavedRow key={l.id} lead={l} store={store} run={run} say={say} picked={picked.has(l.id)} toggle={() => toggle(l.id)} />)}</tbody>
+          <tbody>{leads.map((l) => <SavedRow key={l.id} lead={l} sender={sender} store={store} run={run} say={say} picked={picked.has(l.id)} toggle={() => toggle(l.id)} />)}</tbody>
         </LeadTable>
       )}
       {store.more && <Button variant="outline" className="mt-3" onClick={store.more}>Show more</Button>}
@@ -57,9 +59,9 @@ export function Saved({ store, status, setStatus, say }: Props) {
   );
 }
 
-type RowProps = { lead: SavedLead; store: LeadStore; run: (w: () => Promise<unknown>) => Promise<void>; say: Props["say"]; picked: boolean; toggle: () => void };
+type RowProps = { lead: SavedLead; sender?: Sender; store: LeadStore; run: (w: () => Promise<unknown>) => Promise<void>; say: Props["say"]; picked: boolean; toggle: () => void };
 
-function SavedRow({ lead, store, run, say, picked, toggle }: RowProps) {
+function SavedRow({ lead, sender, store, run, say, picked, toggle }: RowProps) {
   const design = store.designUrl(lead);
   // For businesses without an email: paste it into their Facebook page or contact form.
   const copy = () => run(async () => {
@@ -68,6 +70,11 @@ function SavedRow({ lead, store, run, say, picked, toggle }: RowProps) {
     await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
     say({ text: `Copied the message for ${lead.name}.` });
   });
+  // Opens your own WhatsApp with the message written. Nothing is sent until you press send there.
+  const chat = () => {
+    const text = fill(storedTemplate().message, lead, new URL(design, location.href).href, sender);
+    window.open(`https://wa.me/1${lead.phone.split(",")[0].replace(/\D/g, "")}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  };
   return (
     <tr className="border-t align-top">
       <td className="p-3">
@@ -79,6 +86,7 @@ function SavedRow({ lead, store, run, say, picked, toggle }: RowProps) {
         {!lead.optedOut && <>
           <a className="text-primary block underline underline-offset-2" href={design} target="_blank" rel="noopener noreferrer">View design</a>
           <button type="button" className="text-primary cursor-pointer underline underline-offset-2" onClick={copy}>Copy message</button>
+          {lead.phone && lead.status !== "not_interested" && <button type="button" className="text-primary block cursor-pointer underline underline-offset-2" onClick={chat}>Open in WhatsApp</button>}
         </>}
         <button type="button" className="text-muted-foreground block cursor-pointer underline underline-offset-2" aria-label={`Remove ${lead.name}`}
           onClick={() => { if (confirm(`Remove ${lead.name} and its notes? Its design page will stop working too.`)) void run(() => store.remove(lead.id)); }}>Remove</button>

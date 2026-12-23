@@ -62,6 +62,7 @@ In *My leads*, tick businesses and choose *Email a design*. You review the messa
 - Set `OUTREACH_WHATSAPP` to give clients a WhatsApp number, in the signature and as a button on each design.
 - An address is never emailed twice, and anyone who opts out is never emailed again. `convex/outreach.ts` enforces both.
 - Every email says it is an advertisement and includes your postal address and an opt-out link, as US law (CAN-SPAM) requires.
+- *Open in WhatsApp* opens your own WhatsApp with the message written, and you press send. It is never automatic, because WhatsApp bans numbers that send cold messages in bulk.
 - No email address? *Copy message* gives you the text to paste into their Facebook page or contact form.
 
 ## Autopilot
