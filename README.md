@@ -38,9 +38,11 @@ Whole states, straight to Excel files in `exports/`: `npm run state -- TN GA`, o
 4. **Vercel > Settings:** set Root Directory to `apps/web`, the framework to Next.js, and the variables in `apps/web/.env.example`. Use `cd ../.. && npx convex deploy --cmd 'npm run build:web'` as the build command, and add a production `CONVEX_DEPLOY_KEY` from Convex.
 5. **Domain:** add the subdomain in Vercel, and use a Clerk production instance for it.
 
+**Convex from GitHub:** `.github/workflows/convex-deploy.yml` tests and deploys `convex/` on every push to `main`, so `npx convex deploy` never has to be run by hand. Do step 3 in the **production** deployment first, then create a production deploy key there and save it as the repository secret `CONVEX_DEPLOY_KEY`.
+
 `ALLOWED_EMAILS` is needed in both places: Convex uses it to protect saved leads, and the website to protect searching. If either is empty, nobody gets in.
 
-**cPanel instead of Vercel:** skip step 4. After `npx convex deploy`, build the package with the production values:
+**cPanel instead of Vercel:** skip step 4. Once Convex is deployed, build the package with the production values:
 
 ```bash
 NEXT_PUBLIC_CONVEX_URL=... NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=... npm run package:cpanel
