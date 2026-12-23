@@ -14,7 +14,7 @@ We're ${COMPANY}, and we build websites for small businesses. We couldn't find a
 
 This is only a first idea, based on your public listing. If we haven't captured your brand, just reply and tell us what's missing, like your colors, logo, photos or services, and we'll build something closer to it.
 
-There's no obligation, and looking is free.
+If you'd like to go ahead, your website is $799, with a $400 deposit to get started. Looking is free, and there's no obligation.
 
 {sender}`,
 };
