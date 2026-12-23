@@ -8,7 +8,7 @@ import type { UseLeads } from "@/lib/leads";
 
 export type Message = { text: string; bad?: boolean; sheets?: boolean } | null;
 
-export default function Finder({ useLeads, account }: { useLeads: UseLeads; account?: React.ReactNode }) {
+export default function Finder({ useLeads, account, autopilot }: { useLeads: UseLeads; autopilot?: React.ReactNode; account?: React.ReactNode }) {
   const [status, setStatus] = useState<Status>();
   const [shown, setShown] = useState<Lead[]>([]);
   const [message, setMessage] = useState<Message>(null);
@@ -27,6 +27,7 @@ export default function Finder({ useLeads, account }: { useLeads: UseLeads; acco
         <TabsList>
           <TabsTrigger value="search">Search</TabsTrigger>
           <TabsTrigger value="saved">My leads</TabsTrigger>
+          {autopilot && <TabsTrigger value="autopilot">Autopilot</TabsTrigger>}
         </TabsList>
         <p role="status" className={`min-h-6 text-sm ${message?.bad ? "text-destructive" : ""}`}>
           {message?.text}
@@ -38,6 +39,7 @@ export default function Finder({ useLeads, account }: { useLeads: UseLeads; acco
         <TabsContent value="saved">
           <Saved store={store} status={status} setStatus={setStatus} say={setMessage} />
         </TabsContent>
+        {autopilot && <TabsContent value="autopilot">{autopilot}</TabsContent>}
       </Tabs>
     </main>
   );

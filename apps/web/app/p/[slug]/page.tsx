@@ -6,9 +6,9 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { DesignPage, type Shown } from "@/components/DesignPage";
 import { CONVEX_URL, MODE } from "@/lib/env";
-import { replyAddress } from "@/lib/mail";
+import { replyAddress, sender } from "@/lib/mail";
 
-type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ d?: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ d?: string; thanks?: string }> };
 
 const load = cache(async (slug: string, d?: string): Promise<Shown> => {
   if (MODE === "live") return (await fetchQuery(api.outreach.design, { slug }, { url: CONVEX_URL })) ?? notFound();
@@ -24,5 +24,6 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 
 export default async function Page({ params, searchParams }: Props) {
   const { slug } = await params;
-  return <DesignPage business={await load(slug, (await searchParams).d)} slug={slug} replyTo={replyAddress()} />;
+  const { d, thanks } = await searchParams;
+  return <DesignPage business={await load(slug, d)} slug={slug} replyTo={replyAddress()} whatsapp={sender().whatsapp} thanks={Boolean(thanks)} />;
 }

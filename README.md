@@ -58,10 +58,21 @@ In *My leads*, tick businesses and choose *Email a design*. You review the messa
 
 - Set `SITE_URL`, `SMTP_*` and `OUTREACH_ADDRESS` (see `apps/web/.env.example`) where the website runs. Until then, sending is off.
 - Use a mailbox on your own domain. Resend and similar services don't allow cold email.
-- At most 20 emails go out in 24 hours. Set `OUTREACH_DAILY_LIMIT` in Convex to change it, and raise it slowly.
+- 5 emails go out per 24 hours in the first week, 10 in the second, then 20. Set `OUTREACH_DAILY_LIMIT` in Convex to change it, and raise it slowly.
+- Set `OUTREACH_WHATSAPP` to give clients a WhatsApp number, in the signature and as a button on each design.
 - An address is never emailed twice, and anyone who opts out is never emailed again. `convex/outreach.ts` enforces both.
 - Every email says it is an advertisement and includes your postal address and an opt-out link, as US law (CAN-SPAM) requires.
+- *Open in WhatsApp* opens your own WhatsApp with the message written, and you press send. It is never automatic, because WhatsApp bans numbers that send cold messages in bulk.
 - No email address? *Copy message* gives you the text to paste into their Facebook page or contact form.
+
+## Autopilot
+
+Finds businesses, checks they have no website, and emails each a design, on weekdays during US working hours. You only hear from it when a business presses *I like it* on its design, or when it stops.
+
+1. Set `AUTOPILOT_SECRET` (24 or more random characters) and `SITE_URL` in the Convex dashboard, and the same `AUTOPILOT_SECRET` where the website runs.
+2. Turn it on under *Autopilot*, where you choose the places, business types and message.
+
+It sends 5 emails a day in the first week, 10 in the second, then 20. It turns itself off and emails you if 5 of the last 50 businesses opt out, after 3 problems in a row, or when every place has been covered. `convex/autopilot.ts` holds the schedule and rules, and calls the website's `/api/autopilot` to search and send.
 
 ## How it decides a business has no website
 

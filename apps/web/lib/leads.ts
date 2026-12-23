@@ -21,8 +21,8 @@ export type LeadStore = {
 export type UseLeads = (status: Status | undefined, shownIds: string[]) => LeadStore;
 
 const PAGE = 50;
-const fromDoc = ({ _id, name, category, phone, email, social, address, city, state, zip, confidence, status, notes, slug, emailedAt, optedOut }: Doc<"leads">): SavedLead =>
-  ({ id: _id, name, category, phone, email, social, address, city, state, zip, confidence, status, notes, slug, emailedAt, optedOut });
+const fromDoc = ({ _id, name, category, phone, email, social, address, city, state, zip, confidence, status, notes, slug, emailedAt, optedOut, interest }: Doc<"leads">): SavedLead =>
+  ({ id: _id, name, category, phone, email, social, address, city, state, zip, confidence, status, notes, slug, emailedAt, optedOut, interest });
 
 export const useLiveLeads: UseLeads = (status, shownIds) => {
   const convex = useConvex();

@@ -4,8 +4,10 @@ import { archivo, figtree, fraunces } from "@/lib/fonts";
 export type Shown = Pick<Lead, "name" | "category" | "phone" | "address" | "city" | "state" | "zip">;
 type Part = { b: Shown; d: Design; tel?: string; phone?: string; place: string; map: string };
 
+const field = "rounded-md border border-neutral-400 bg-white px-3 py-2.5 text-base font-normal";
+
 /** The design a business is shown. Everything in it is their public listing or general sample text. */
-export function DesignPage({ business: b, slug, replyTo }: { business: Shown; slug: string; replyTo?: string }) {
+export function DesignPage({ business: b, slug, replyTo, whatsapp, thanks }: { business: Shown; slug: string; replyTo?: string; whatsapp?: string; thanks?: boolean }) {
   const d = designFor(b);
   const phone = b.phone.split(", ")[0] || undefined;
   const place = [b.address, b.city, [b.state, b.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -15,20 +17,34 @@ export function DesignPage({ business: b, slug, replyTo }: { business: Shown; sl
   };
   const Layout = { bold: Bold, warm: Warm, calm: Calm }[d.layout];
   const reply = replyTo && `mailto:${replyTo}?subject=${encodeURIComponent(`Website for ${b.name}`)}`;
+  const chat = whatsapp && `https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hi, I'm from ${b.name}. I saw the website design you made for us.`)}`;
   return (
     <div className={`${figtree.className} flex min-h-screen flex-col`} style={{ background: d.colors.bg, color: d.colors.ink }}>
       <aside className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 bg-white px-5 py-2.5 text-sm text-neutral-800 shadow-[0_1px_0_#0002]">
         <p>A design idea by {COMPANY}. This isn&apos;t {b.name}&apos;s official website.</p>
-        {reply && <a className="font-semibold underline underline-offset-2" href={reply}>Ask for changes</a>}
+        <span className="flex gap-5 font-semibold underline underline-offset-2">
+          {!thanks && <a href="#reply">I like it</a>}
+          {reply && <a href={reply}>Ask for changes</a>}
+        </span>
       </aside>
       <Layout {...part} />
-      <section className="mt-auto bg-white px-5 py-12 text-neutral-900">
-        <div className="mx-auto grid max-w-6xl gap-6 md:grid-cols-[1fr_auto] md:items-center">
+      <section id="reply" className="mt-auto bg-white px-5 py-14 text-neutral-900">
+        <div className="mx-auto grid max-w-6xl gap-10 md:grid-cols-2">
           <div>
-            <h2 className="text-2xl font-bold">Doesn&apos;t feel like you yet?</h2>
-            <p className="mt-2 max-w-[60ch] text-neutral-700">We made this from your public listing, so the words are samples. Send us your logo, colors, photos and services, and we&apos;ll build something closer to your brand.</p>
+            <h2 className="text-3xl font-bold text-balance">{thanks ? "Thank you! We'll be in touch soon" : "Want this as your website?"}</h2>
+            <p className="mt-3 max-w-[56ch] text-neutral-700">{thanks ? "We've got your message, and a person will get back to you." : "Tell us you like it, and we'll get back to you."} We made this from your public listing, so the words are samples. If it doesn&apos;t feel like you yet, we&apos;ll use your logo, colors, photos and services to build something closer to your brand.</p>
+            {chat && <a href={chat} target="_blank" rel="noopener noreferrer" className="mt-6 inline-block rounded-md border-2 border-neutral-900 px-6 py-3 font-semibold hover:bg-neutral-100">Message us on WhatsApp</a>}
           </div>
-          {reply && <a href={reply} className="justify-self-start rounded-md bg-neutral-900 px-6 py-3.5 font-semibold text-white hover:bg-neutral-700">Tell us what to change</a>}
+          {!thanks && (
+            <form method="post" action={`/api/like/${encodeURIComponent(slug)}`} className="grid gap-4">
+              <label className="grid gap-1.5 font-medium">Your name<input name="name" maxLength={100} autoComplete="name" className={field} /></label>
+              <label className="grid gap-1.5 font-medium">Phone or email<input name="contact" required maxLength={200} className={field} /></label>
+              <label className="grid gap-1.5 font-medium">Anything you&apos;d change? (optional)<textarea name="message" rows={3} maxLength={2000} className={field} /></label>
+              {/* Hidden from people. Only bots fill it in. */}
+              <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />
+              <button type="submit" className="cursor-pointer justify-self-start rounded-md bg-neutral-900 px-7 py-3.5 text-lg font-semibold text-white hover:bg-neutral-700">I like it</button>
+            </form>
+          )}
         </div>
         <p className="mx-auto mt-8 max-w-6xl text-sm text-neutral-600">Is this your business, and you&apos;d rather we took this down? <a className="underline" href={`/u/${encodeURIComponent(slug)}`}>Remove this page</a></p>
       </section>

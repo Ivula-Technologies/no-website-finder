@@ -1,5 +1,5 @@
 "use client";
-import { buildEmail, DEFAULT_TEMPLATE, firstEmail, templateProblem, type SavedLead, type Template } from "@finder/core";
+import { buildEmail, DEFAULT_TEMPLATE, firstEmail, templateProblem, type SavedLead, type Sender, type Template } from "@finder/core";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,7 @@ const KEY = "no-website-finder-template";
 export function storedTemplate(): Template {
   try { return { ...DEFAULT_TEMPLATE, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { return DEFAULT_TEMPLATE; }
 }
-let settings: Promise<{ missing: string[]; sender?: string }> | undefined;
+let settings: Promise<{ missing: string[]; sender?: Sender; autopilot: boolean }> | undefined;
 /** Loaded once. A failed load is tried again next time. */
 export function outreachSettings() {
   settings ??= call("/api/outreach").then((r) => r.json());
@@ -26,7 +26,7 @@ export function Outreach({ leads, close }: { leads: SavedLead[]; close: (result?
   const stopped = useRef(false);
   const [t, setT] = useState(storedTemplate);
   const [missing, setMissing] = useState<string[]>();
-  const [sender, setSender] = useState<string>();
+  const [sender, setSender] = useState<Sender>();
   const [progress, setProgress] = useState<string>();
   const [error, setError] = useState("");
 

@@ -3,3 +3,4 @@ export * from "./types";
 export { BUSINESS_TYPES, STATES } from "./lists";
 export * from "./design";
 export * from "./outreach";
+export * from "./starter-places";

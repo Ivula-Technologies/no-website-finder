@@ -1,5 +1,6 @@
 import { paginationOptsValidator } from "convex/server";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
+import type { MutationCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { requireAccess } from "./access";
 import { leadV, statusV } from "./schema";
@@ -35,19 +36,23 @@ export const saved = query({
 });
 
 /** Add businesses to the list. Ones already there keep their status and notes. */
+export async function addLeads(ctx: MutationCtx, leads: Infer<typeof leadV>[], savedBy: string, queued?: true) {
+  let added = 0;
+  for (const { id: placeId, ...lead } of leads) {
+    const existing = await ctx.db.query("leads").withIndex("by_place", (q) => q.eq("placeId", placeId)).first();
+    if (existing) continue;
+    await ctx.db.insert("leads", { placeId, ...lead, status: "new", notes: "", savedBy, updatedAt: Date.now(), slug: newSlug(lead.name), queued });
+    added++;
+  }
+  return added;
+}
+
 export const save = mutation({
   args: { leads: v.array(leadV) },
   handler: async (ctx, { leads }) => {
     const savedBy = await requireAccess(ctx);
     if (leads.length > BATCH) throw new Error(`Save at most ${BATCH} at a time`);
-    let added = 0;
-    for (const { id: placeId, ...lead } of leads) {
-      const existing = await ctx.db.query("leads").withIndex("by_place", (q) => q.eq("placeId", placeId)).first();
-      if (existing) continue;
-      await ctx.db.insert("leads", { placeId, ...lead, status: "new", notes: "", savedBy, updatedAt: Date.now(), slug: newSlug(lead.name) });
-      added++;
-    }
-    return added;
+    return await addLeads(ctx, leads, savedBy);
   },
 });
 

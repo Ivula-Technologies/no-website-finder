@@ -2,6 +2,7 @@
 import { SignInButton, UserButton } from "@clerk/nextjs";
 import { Authenticated, AuthLoading, Unauthenticated, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
+import { Autopilot } from "@/components/Autopilot";
 import Finder from "@/components/Finder";
 import { Button } from "@/components/ui/button";
 import { MODE } from "@/lib/env";
@@ -34,7 +35,7 @@ function SignedIn() {
       </Notice>
     );
   }
-  return <Finder useLeads={useLiveLeads} account={<UserButton />} />;
+  return <Finder useLeads={useLiveLeads} account={<UserButton />} autopilot={<Autopilot />} />;
 }
 
 function Notice({ title, children }: { title?: string; children: React.ReactNode }) {

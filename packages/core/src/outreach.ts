@@ -12,7 +12,7 @@ We're ${COMPANY}, and we build websites for small businesses. We couldn't find a
 
 {link}
 
-This is only a first idea, based on your public listing. If we haven't captured your brand, just reply and tell us what's missing, like your colors, logo, photos or services, and we'll build something closer to it.
+This is only a first idea, based on your public listing. Like it? Press "I like it" on the page, or reply to this message. If we haven't captured your brand, tell us what's missing, like your colors, logo, photos or services, and we'll build something closer to it.
 
 If you'd like to go ahead, your website is $799, with a $400 deposit to get started. Looking is free, and there's no obligation.
 
@@ -29,16 +29,19 @@ export function templateProblem(t: Template): string | null {
   return null;
 }
 
-/** sender: who signs the message, such as "Ana Diaz". Without one, the company signs. */
-export function fill(text: string, lead: Pick<Lead, "name" | "city">, link: string, sender?: string) {
-  const values: Record<string, string> = { business: lead.name, city: lead.city || "your area", link, sender: sender ? `${sender}\n${COMPANY}` : COMPANY };
+/** Who signs the message, and a WhatsApp number clients can use. The company always signs. */
+export type Sender = { name?: string; whatsapp?: string };
+const signature = (s: Sender) => [s.name, COMPANY, s.whatsapp && `WhatsApp: +${s.whatsapp}`].filter(Boolean).join("\n");
+
+export function fill(text: string, lead: Pick<Lead, "name" | "city">, link: string, sender: Sender = {}) {
+  const values: Record<string, string> = { business: lead.name, city: lead.city || "your area", link, sender: signature(sender) };
   return text.replace(/\{(business|city|link|sender)\}/g, (_, k: string) => values[k]);
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The finished email. The footer is always added: US law requires who sent it, a postal address and a way out. */
-export function buildEmail(o: { template: Template; lead: Pick<Lead, "name" | "city" | "category">; link: string; stopLink: string; postalAddress: string; sender?: string }) {
+export function buildEmail(o: { template: Template; lead: Pick<Lead, "name" | "city" | "category">; link: string; stopLink: string; postalAddress: string; sender?: Sender }) {
   const { lead, link, stopLink } = o;
   const why = `This is an advertisement from ${COMPANY}, ${o.postalAddress}. We found this address in a public business listing.`;
   const { colors: c, headline } = designFor(lead);
