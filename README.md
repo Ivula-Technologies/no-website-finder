@@ -34,6 +34,25 @@ Data comes from [Overture Maps](https://overturemaps.org) places, and the app al
 
 ## Hosting it privately
 
-On Vercel, set `APP_PASSWORD` (12 or more characters) in the project's environment variables, then redeploy. On other servers also set `HOSTED=1`. Every page, search and download then needs the password, and search engines are told not to index it. A hosted copy with no password stays locked. Never commit the password or exported leads.
+Every hosted copy needs `APP_PASSWORD` (12 or more characters). Every page, search and download then asks for it, and search engines are told not to index the site. A hosted copy with no password stays locked. Never commit the password or exported leads.
 
-The Vercel copy handles cities and smaller states. Large states such as California need about 4 GB of memory, so run those on your own computer.
+### cPanel
+
+Needs **Setup Python App** with Python 3.10 or newer, and about 1 GB of memory for the account.
+
+1. **Domains**: create `finder.ivulatechnologies.com`. Keep its document root separate from the app folder below.
+2. **File Manager**: in your home folder, not `public_html`, create `finder-app` and extract the package into it.
+3. **Setup Python App > Create Application**: application root `finder-app`, application URL `finder.ivulatechnologies.com`, startup file `passenger_wsgi.py`, entry point `application`.
+4. Under **Environment variables**, add `APP_PASSWORD`, then save.
+5. Under **Configuration files**, add `requirements.txt`, then **Run Pip Install**.
+6. **Restart** the app. In **SSL/TLS Status** run AutoSSL, and in **Domains** turn on **Force HTTPS Redirect**. Signing in only works over https.
+
+Searches are limited to areas of about 530,000 places, which covers 10 miles around almost any city (5 miles for New York) and uses roughly 620 MB. If your plan has more memory, raise `MAX_PLACES`; if searches fail with a 503 or 508 error, lower it.
+
+### Other servers
+
+On Vercel, set `APP_PASSWORD` and redeploy. Elsewhere, also set `HOSTED=1`.
+
+## Data
+
+Business listings and town locations: Overture Maps Foundation. Town data in `data/cities.json.gz` includes data © OpenStreetMap contributors, under the ODbL. `python build_cities.py` refreshes it.

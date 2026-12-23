@@ -17,7 +17,7 @@ app = Flask(__name__, static_folder="static")
 auth.init(app)
 PORT = int(os.environ.get("PORT", 8765))
 SEARCHES = OrderedDict()  # search -> (leads, stats)
-KEEP = 2 if os.environ.get("VERCEL") else 5
+KEEP = 1 if finder.MAX_PLACES else 5  # servers with a size limit are short of memory
 PREVIEW = 1000
 
 

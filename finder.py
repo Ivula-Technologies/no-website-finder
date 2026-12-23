@@ -1,4 +1,5 @@
 """Find US businesses with no website, using the free Overture Maps places dataset."""
+import gzip
 import json
 import math
 import os
@@ -8,18 +9,22 @@ import threading
 import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.compute as pc
-import pyarrow.dataset as ds
 import pyarrow.fs as pafs
+import pyarrow.parquet as pq
 
 BUCKET = "overturemaps-us-west-2"
 # Hosts like Vercel only allow writing to the temp folder.
 CACHE = (Path(tempfile.gettempdir()) if os.environ.get("VERCEL") else Path(__file__).parent) / ".cache"
 
-# Tennessee (540k places in its box) peaks at 1.5 GB; the free Vercel server has 2 GB.
-HOSTED_MAX_PLACES = 600_000
+CITIES = Path(__file__).parent / "data" / "cities.json.gz"
+WORKERS = int(os.environ.get("WORKERS", 8))  # blocks downloaded at once
+# Refuse searches over this many places, for servers with little memory. 0 means no limit.
+MAX_PLACES = int(os.environ.get("MAX_PLACES", 600_000 if os.environ.get("VERCEL") else 0))
 
 STATES = {
     "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
@@ -97,14 +102,11 @@ FIELDS = [
     ("web_status", "Website status", 22), ("search_url", "Google it", 12),
     ("confidence", "Listing confidence", 11),
 ]
-# Reading only the nested values we use makes whole-state searches much faster.
-COLUMNS = {
-    "name": pc.field("names", "primary"), "lat": pc.field("bbox", "ymin"),
-    "lon": pc.field("bbox", "xmin"), "hierarchy": pc.field("taxonomy", "hierarchy"),
-    "brand_id": pc.field("brand", "wikidata"), "brand_name": pc.field("brand", "names", "primary"),
-    **{c: pc.field(c) for c in ("id", "websites", "emails", "socials", "phones", "addresses",
-                                "confidence", "operating_status")},
-}
+# Only these values are downloaded, out of about 55 per place.
+COLUMNS = ["id", "names.primary", "bbox.xmin", "bbox.ymin", "taxonomy.hierarchy.list.element",
+           "brand.wikidata", "brand.names.primary", "confidence", "operating_status",
+           *(f"{c}.list.element" for c in ("websites", "emails", "socials", "phones")),
+           *(f"addresses.list.element.{c}" for c in ("freeform", "locality", "postcode", "region", "country"))]
 
 
 class FinderError(Exception):
@@ -133,43 +135,101 @@ def _latest_release():
     return max(found)
 
 
-def _dataset(theme):
+def _place_blocks():
+    """Where each block of places is: [file, block number, rows, west, east, south, north].
+
+    The dataset is sorted by location, so a city search only needs a handful of blocks.
+    Reading just those keeps memory low enough for shared hosting.
+    """
     with _lock:
-        if theme not in _state:
-            if "release" not in _state:
-                _state["release"] = _latest_release()
-            _state[theme] = ds.dataset(f"{BUCKET}/release/{_state['release']}/{theme}/",
-                                       filesystem=_filesystem(), format="parquet")
-        return _state[theme]
+        if "blocks" in _state:
+            return _state["blocks"]
+        release = _latest_release()
+        path = CACHE / f"blocks-{release}.json"
+        if path.exists():
+            blocks = json.loads(path.read_text())
+        else:
+            fs = _filesystem()
+            folder = pafs.FileSelector(f"{BUCKET}/release/{release}/theme=places/type=place/")
+            files = sorted(f.path for f in fs.get_file_info(folder) if f.path.endswith(".parquet"))
+            with ThreadPoolExecutor(min(WORKERS, 4)) as pool:
+                blocks = [b for part in pool.map(lambda f: _file_blocks(fs, f), files) for b in part]
+            if not blocks:
+                raise FinderError("The Overture Maps release has no places in it.")
+            _save(path, blocks)
+        _state["blocks"] = blocks
+        return blocks
+
+
+def _file_blocks(fs, file):
+    meta = pq.read_metadata(file, filesystem=fs)
+    columns = {meta.schema.column(i).path: i for i in range(meta.num_columns)}
+    out = []
+    for g in range(meta.num_row_groups):
+        group = meta.row_group(g)
+        x = group.column(columns["bbox.xmin"]).statistics
+        y = group.column(columns["bbox.ymin"]).statistics
+        out.append([file, g, group.num_rows, x.min, x.max, y.min, y.max])
+    return out
+
+
+def _save(path, data):
+    """Keep a copy for next time; carry on without one if the disk is read-only."""
+    try:
+        path.parent.mkdir(exist_ok=True)
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(data))
+        tmp.replace(path)
+    except OSError:
+        pass
+
+
+def _read_places(w, e, s, n):
+    """Yield every place in a box."""
+    hits = defaultdict(list)
+    total = 0
+    for file, g, rows, x0, x1, y0, y1 in _place_blocks():
+        if x1 >= w and x0 <= e and y1 >= s and y0 <= n:
+            hits[file].append(g)
+            total += rows
+    if MAX_PLACES and total > MAX_PLACES:
+        raise FinderError("That area is too big for the online copy. Try a smaller radius, "
+                          "or run the app on your computer for big cities and whole states.")
+    fs = _filesystem()
+    local = threading.local()
+
+    def read(task):
+        file, meta, g = task
+        if getattr(local, "file", None) != file:
+            local.file = file
+            local.reader = pq.ParquetFile(file, filesystem=fs, metadata=meta, pre_buffer=True)
+        t = local.reader.read_row_group(g, columns=COLUMNS, use_threads=False)
+        t = pa.table({
+            "name": pc.struct_field(t["names"], "primary"), "lon": pc.struct_field(t["bbox"], "xmin"),
+            "lat": pc.struct_field(t["bbox"], "ymin"),
+            "hierarchy": pc.struct_field(t["taxonomy"], "hierarchy"),
+            "brand_id": pc.struct_field(t["brand"], "wikidata"),
+            "brand_name": pc.struct_field(t["brand"], ["names", "primary"]),
+            **{c: t[c] for c in ("id", "websites", "emails", "socials", "phones", "addresses",
+                                 "confidence", "operating_status")}})
+        x, y = pc.field("lon"), pc.field("lat")
+        return t.filter((x >= w) & (x <= e) & (y >= s) & (y <= n))
+
+    with ThreadPoolExecutor(WORKERS) as pool:
+        for file, groups in hits.items():
+            meta = pq.read_metadata(file, filesystem=fs)
+            # A few blocks at a time, so finished ones don't pile up in memory.
+            for i in range(0, len(groups), WORKERS * 2):
+                for table in pool.map(read, [(file, meta, g) for g in groups[i:i + WORKERS * 2]]):
+                    yield from table.to_pylist()
 
 
 def cities():
     """All US towns and cities: [name, state, county, lat, lon, population], biggest first."""
-    if "cities" in _state:
-        return _state["cities"]
-    path = CACHE / "cities.json"
-    if path.exists():
-        data = json.loads(path.read_text(encoding="utf-8"))
-    else:
-        table = _dataset("theme=divisions/type=division").to_table(
-            columns=["names", "region", "population", "bbox", "hierarchies"],
-            filter=(pc.field("country") == "US") & (pc.field("subtype") == "locality"))
-        data = []
-        for r in table.to_pylist():
-            state = (r["region"] or "")[-2:]
-            if state not in STATES or not r["names"]["primary"]:
-                continue
-            county = next((h["name"] for h in (r["hierarchies"] or [[]])[0]
-                           if h["subtype"] == "county"), "")
-            data.append([r["names"]["primary"], state, county or "", round(r["bbox"]["ymin"], 4),
-                         round(r["bbox"]["xmin"], 4), r["population"] or 0])
-        data.sort(key=lambda c: -c[5])
-        CACHE.mkdir(exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data), encoding="utf-8")
-        tmp.replace(path)
-    _state["cities"] = data
-    return data
+    if "cities" not in _state:
+        with gzip.open(CITIES, "rt", encoding="utf-8") as f:
+            _state["cities"] = json.load(f)
+    return _state["cities"]
 
 
 def suggest_cities(query, limit=8):
@@ -217,17 +277,9 @@ def _load(area):
         def inside(r):
             return (_miles(lat, lon, r["lat"], r["lon"]) <= radius
                     and _is_us(r))
-    x, y = pc.field("bbox", "xmin"), pc.field("bbox", "ymin")
-    box = (x >= w) & (x <= e) & (y >= s) & (y <= n)
-    places = _dataset("theme=places/type=place")
-    if os.environ.get("VERCEL") and places.count_rows(filter=box) > HOSTED_MAX_PLACES:
-        raise FinderError("That area is too big for the online copy. Search around a city "
-                          "instead, or run the app on your computer for whole large states.")
-    scanner = places.scanner(columns=COLUMNS, filter=box, batch_size=20000)
-    for batch in scanner.to_batches():
-        for r in batch.to_pylist():
-            if inside(r):
-                yield r
+    for r in _read_places(w, e, s, n):
+        if inside(r):
+            yield r
 
 
 # ---------- classification ----------
