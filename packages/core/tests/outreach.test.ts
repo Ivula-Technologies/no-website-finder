@@ -3,8 +3,8 @@ import { buildEmail, DEFAULT_TEMPLATE, designFor, templateProblem } from "../src
 
 const lead = { name: `Joe's <b>Plumbing</b> & {link}`, category: "Plumbing", city: "Chattanooga" };
 it("writes a complete, safe email", () => {
-  const m = buildEmail({ template: DEFAULT_TEMPLATE, lead, link: "https://x.test/p/joe", stopLink: "https://x.test/u/joe", postalAddress: "1 Road, Town" });
-  for (const part of ["https://x.test/p/joe", "https://x.test/u/joe", "1 Road, Town", "advertisement", "captured your brand"]) expect(m.text).toContain(part);
+  const m = buildEmail({ template: DEFAULT_TEMPLATE, lead, link: "https://x.test/p/joe", stopLink: "https://x.test/u/joe", postalAddress: "1 Road, Town", sender: "Ana Diaz" });
+  for (const part of ["https://x.test/p/joe", "https://x.test/u/joe", "1 Road, Town", "advertisement", "captured your brand", "\n\nAna Diaz\nIvula Technologies"]) expect(m.text).toContain(part);
   expect(m.html).toContain("https://x.test/u/joe");
   expect(m.html).not.toContain("<b>");
   expect(m.subject).toBe("A website design for Joe's <b>Plumbing</b> & {link}");

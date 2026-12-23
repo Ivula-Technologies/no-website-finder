@@ -7,10 +7,12 @@ cd "$(dirname "$0")/.."
 : "${NEXT_PUBLIC_CONVEX_URL:?is missing}" "${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?is missing}"
 env -u CLERK_SECRET_KEY STANDALONE=1 npm run build:web
 app=$(mktemp -d)
-cp -r apps/web/.next/standalone/. "$app"
-cp -r apps/web/.next/static "$app/apps/web/.next/static"
+# In a subfolder, because cPanel wants node_modules in the application root for itself.
+mkdir "$app/site"
+cp -r apps/web/.next/standalone/. "$app/site"
+cp -r apps/web/.next/static "$app/site/apps/web/.next/static"
 # HOSTNAME=127.0.0.1 makes Next.js send Clerk's requests round in a loop, so use its default.
-echo 'delete process.env.HOSTNAME; require("./apps/web/server.js");' > "$app/server.js"
+echo 'delete process.env.HOSTNAME; require("./site/apps/web/server.js");' > "$app/server.js"
 if [ -n "$(find "$app" -name '.env*' -not -path '*/node_modules/*')" ]; then
   echo "Stopped: the build contains an .env file, which may hold secrets." >&2; exit 1
 fi

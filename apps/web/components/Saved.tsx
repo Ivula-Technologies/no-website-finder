@@ -3,7 +3,7 @@ import { fill, STATUSES, type SavedLead, type Status } from "@finder/core";
 import { useEffect, useRef, useState } from "react";
 import type { Message } from "@/components/Finder";
 import { LeadCells, LeadHead, LeadTable } from "@/components/LeadTable";
-import { canEmail, Outreach, storedTemplate } from "@/components/Outreach";
+import { canEmail, Outreach, outreachSettings, storedTemplate } from "@/components/Outreach";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -63,7 +63,9 @@ function SavedRow({ lead, store, run, say, picked, toggle }: RowProps) {
   const design = store.designUrl(lead);
   // For businesses without an email: paste it into their Facebook page or contact form.
   const copy = () => run(async () => {
-    await navigator.clipboard.writeText(fill(storedTemplate().message, lead, new URL(design, location.href).href));
+    // Safari only allows the copy if the clipboard is claimed before the data arrives.
+    const text = outreachSettings().then(({ sender }) => new Blob([fill(storedTemplate().message, lead, new URL(design, location.href).href, sender)], { type: "text/plain" }));
+    await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
     say({ text: `Copied the message for ${lead.name}.` });
   });
   return (

@@ -5,12 +5,12 @@ import type { Id } from "@convex/_generated/dataModel";
 import { fetchMutation } from "convex/nextjs";
 import { CONVEX_URL, MODE } from "@/lib/env";
 import { BadRequest, guarded } from "@/lib/guard";
-import { missingSettings, sendMail, siteUrl } from "@/lib/mail";
+import { missingSettings, sendMail, senderName, siteUrl } from "@/lib/mail";
 
 export const maxDuration = 120;
 
 /** What still has to be set up before emails can be sent. */
-export const GET = guarded(async () => Response.json({ missing: MODE === "live" ? missingSettings() : ["the live site"] }));
+export const GET = guarded(async () => Response.json({ missing: MODE === "live" ? missingSettings() : ["the live site"], sender: senderName() }));
 
 /** Send one email: { id, template }. Convex decides whether it may be sent. */
 export const POST = guarded(async (req) => {
@@ -26,7 +26,7 @@ export const POST = guarded(async (req) => {
   if (!send) return Response.json({ skip, stop });
 
   const stopLink = `${siteUrl()}/u/${send.slug}`;
-  const email = buildEmail({ template, lead: send, link: `${siteUrl()}/p/${send.slug}`, stopLink, postalAddress: process.env.OUTREACH_ADDRESS!.trim() });
+  const email = buildEmail({ template, lead: send, link: `${siteUrl()}/p/${send.slug}`, stopLink, postalAddress: process.env.OUTREACH_ADDRESS!.trim(), sender: senderName() });
   const result = await sendMail({ to: send.email, ...email, stopUrl: `${siteUrl()}/api/unsubscribe/${send.slug}` });
   if (result.status !== "sent") console.error("Outreach email:", result.status, result.error);
   // "unsure" stays reserved, so it is never sent twice.

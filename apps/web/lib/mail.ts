@@ -8,6 +8,8 @@ export const missingSettings = () => NEEDED.filter((k) => !process.env[k]?.trim(
 export const siteUrl = () => process.env.SITE_URL!.trim().replace(/\/+$/, "");
 export const replyAddress = () => process.env.SMTP_USER?.trim();
 
+export const senderName = () => process.env.OUTREACH_NAME?.trim() || undefined;
+
 export type Sent = { status: "sent" } | { status: "failed" | "unsure"; error: string; stop: boolean };
 
 export async function sendMail(m: { to: string; subject: string; text: string; html: string; stopUrl: string }): Promise<Sent> {
@@ -23,7 +25,7 @@ export async function sendMail(m: { to: string; subject: string; text: string; h
     await mailer.verify();
     connected = true;
     await mailer.sendMail({
-      from: { name: COMPANY, address: process.env.SMTP_USER! },
+      from: { name: senderName() ? `${senderName()}, ${COMPANY}` : COMPANY, address: process.env.SMTP_USER! },
       to: { name: "", address: m.to }, subject: m.subject, text: m.text, html: m.html,
       headers: { "List-Unsubscribe": `<${m.stopUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     });

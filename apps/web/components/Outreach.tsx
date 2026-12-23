@@ -11,6 +11,13 @@ const KEY = "no-website-finder-template";
 export function storedTemplate(): Template {
   try { return { ...DEFAULT_TEMPLATE, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { return DEFAULT_TEMPLATE; }
 }
+let settings: Promise<{ missing: string[]; sender?: string }> | undefined;
+/** Loaded once. A failed load is tried again next time. */
+export function outreachSettings() {
+  settings ??= call("/api/outreach").then((r) => r.json());
+  settings.catch(() => { settings = undefined; });
+  return settings;
+}
 export const canEmail = (l: SavedLead) => Boolean(l.email) && !l.emailedAt && !l.optedOut && l.status !== "not_interested";
 
 /** Review the message, then send it to the chosen leads one by one. */
@@ -19,17 +26,18 @@ export function Outreach({ leads, close }: { leads: SavedLead[]; close: (result?
   const stopped = useRef(false);
   const [t, setT] = useState(storedTemplate);
   const [missing, setMissing] = useState<string[]>();
+  const [sender, setSender] = useState<string>();
   const [progress, setProgress] = useState<string>();
   const [error, setError] = useState("");
 
   useEffect(() => {
     box.current?.showModal();
-    call("/api/outreach").then((r) => r.json()).then((r) => setMissing(r.missing), (e: Error) => setError(e.message));
+    outreachSettings().then((r) => { setMissing(r.missing); setSender(r.sender); }, (e: Error) => setError(e.message));
   }, []);
   const change = (next: Template) => { setT(next); localStorage.setItem(KEY, JSON.stringify(next)); };
   const problem = templateProblem(t);
   const first = leads[0];
-  const sample = buildEmail({ template: t, lead: first, link: "(link to their design)", stopLink: "(opt-out link)", postalAddress: "(your postal address)" });
+  const sample = buildEmail({ template: t, lead: first, link: "(link to their design)", stopLink: "(opt-out link)", postalAddress: "(your postal address)", sender });
 
   async function send() {
     setError("");
@@ -54,7 +62,7 @@ export function Outreach({ leads, close }: { leads: SavedLead[]; close: (result?
     <dialog ref={box} aria-labelledby="outreach-title" onCancel={(e) => { e.preventDefault(); if (!progress) close(); }}
       className="bg-background text-foreground m-auto w-[min(60rem,calc(100vw-2rem))] rounded-xl border p-6 backdrop:bg-black/50">
       <h2 id="outreach-title" className="text-xl font-semibold">Email {leads.length === 1 ? first.name : `${leads.length} businesses`}</h2>
-      <p className="text-muted-foreground mt-1 text-sm">Each one gets its own design. {"{business}"}, {"{city}"} and {"{link}"} are filled in for you.</p>
+      <p className="text-muted-foreground mt-1 text-sm">Each one gets its own design. {"{business}"}, {"{city}"}, {"{link}"} and {"{sender}"} are filled in for you.</p>
       <div className="mt-5 grid gap-6 md:grid-cols-2">
         <div className="grid content-start gap-4">
           <div className="grid gap-1.5"><Label htmlFor="subject">Subject</Label>
