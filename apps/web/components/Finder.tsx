@@ -15,11 +15,11 @@ export default function Finder({ useLeads, account }: { useLeads: UseLeads; acco
   const store = useLeads(status, useMemo(() => shown.map((l) => l.id), [shown]));
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
+    <main className="mx-auto max-w-7xl px-4 py-8">
       <header className="mb-6 flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">No Website Finder</h1>
-          <p className="text-muted-foreground">Find small US businesses with no website of their own, then keep track of who you&apos;ve contacted.</p>
+          <p className="text-muted-foreground">Find small US businesses with no website of their own, then send each one a website design.</p>
         </div>
         {account}
       </header>

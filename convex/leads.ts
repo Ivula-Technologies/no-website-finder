@@ -6,6 +6,13 @@ import { leadV, statusV } from "./schema";
 
 const BATCH = 100;
 
+/** Such as joes-plumbing-k3x9q2mf7a: readable, and not guessable from the name. */
+function newSlug(name: string) {
+  const words = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+  const tail = Array.from({ length: 10 }, () => "abcdefghjkmnpqrstuvwxyz23456789"[Math.floor(Math.random() * 31)]).join("");
+  return `${words || "design"}-${tail}`;
+}
+
 export const list = query({
   args: { status: v.optional(statusV), paginationOpts: paginationOptsValidator },
   handler: async (ctx, { status, paginationOpts }) => {
@@ -37,7 +44,7 @@ export const save = mutation({
     for (const { id: placeId, ...lead } of leads) {
       const existing = await ctx.db.query("leads").withIndex("by_place", (q) => q.eq("placeId", placeId)).first();
       if (existing) continue;
-      await ctx.db.insert("leads", { placeId, ...lead, status: "new", notes: "", savedBy, updatedAt: Date.now() });
+      await ctx.db.insert("leads", { placeId, ...lead, status: "new", notes: "", savedBy, updatedAt: Date.now(), slug: newSlug(lead.name) });
       added++;
     }
     return added;

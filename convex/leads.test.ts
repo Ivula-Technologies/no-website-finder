@@ -23,7 +23,7 @@ it.each([
   const base = convexTest(schema, modules);
   const id = await base.run((ctx) => {
     const { id: placeId, ...rest } = lead;
-    return ctx.db.insert("leads", { placeId, ...rest, status: "new", notes: "", savedBy: "a", updatedAt: 0 });
+    return ctx.db.insert("leads", { placeId, ...rest, status: "new", notes: "", savedBy: "a", updatedAt: 0, slug: "joe-1" });
   });
   const t = who ? base.withIdentity(who) : base;
   expect(await t.query(api.access.mine)).toBe(false);
@@ -32,6 +32,7 @@ it.each([
   await expect(t.mutation(api.leads.save, { leads: [lead] })).rejects.toThrow("access");
   await expect(t.mutation(api.leads.update, { id, notes: "x" })).rejects.toThrow("access");
   await expect(t.mutation(api.leads.remove, { id })).rejects.toThrow("access");
+  await expect(t.mutation(api.outreach.claim, { id })).rejects.toThrow("access");
 });
 
 it("shares one list, without duplicates or lost notes", async () => {

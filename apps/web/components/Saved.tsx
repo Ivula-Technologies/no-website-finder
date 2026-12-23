@@ -1,8 +1,10 @@
 "use client";
-import { STATUSES, type SavedLead, type Status } from "@finder/core";
+import { fill, STATUSES, type SavedLead, type Status } from "@finder/core";
 import { useEffect, useRef, useState } from "react";
 import type { Message } from "@/components/Finder";
 import { LeadCells, LeadHead, LeadTable } from "@/components/LeadTable";
+import { canEmail, Outreach, storedTemplate } from "@/components/Outreach";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,12 +16,18 @@ type Props = { store: LeadStore; status?: Status; setStatus: (s?: Status) => voi
 
 export function Saved({ store, status, setStatus, say }: Props) {
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [emailing, setEmailing] = useState<SavedLead[]>();
   async function run(work: () => Promise<unknown>) {
     setBusy(true);
     try { await work(); } catch (e) { say({ text: e instanceof Error ? e.message : "That didn't save. Please try again.", bad: true }); }
     setBusy(false);
   }
   const leads = store.leads;
+  const open = leads?.filter(canEmail) ?? [];
+  const chosen = open.filter((l) => picked.has(l.id));
+  const allPicked = open.length > 0 && chosen.length === open.length;
+  const toggle = (id: string) => setPicked((p) => { const s = new Set(p); if (!s.delete(id)) s.add(id); return s; });
   return (
     <section>
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -28,6 +36,7 @@ export function Saved({ store, status, setStatus, say }: Props) {
             <option value="">All leads</option>{statusOptions}
           </NativeSelect>
         </div>
+        <Button disabled={busy || !chosen.length} onClick={() => setEmailing(chosen)}>Email a design to {chosen.length || "selected"}</Button>
         <Button variant="outline" disabled={busy || !leads?.length} onClick={() => run(async () => download("xlsx", { leads: await store.all() }))}>Download Excel</Button>
         <Button variant="outline" disabled={busy || !leads?.length} onClick={() => run(async () => { await copyForSheets({ leads: await store.all() }); say({ text: "Copied.", sheets: true }); })}>Copy for Google Sheets</Button>
       </div>
@@ -37,29 +46,47 @@ export function Saved({ store, status, setStatus, say }: Props) {
         </p>
       ) : (
         <LeadTable label="My leads">
-          <LeadHead last={["Status", "Notes", ""]} />
-          <tbody>{leads.map((l) => <SavedRow key={l.id} lead={l} store={store} run={run} />)}</tbody>
+          <LeadHead last={["Design", "Status", "Notes"]} first={<input type="checkbox" aria-label="Select everyone who can be emailed" className="accent-primary size-4"
+            checked={allPicked} disabled={!open.length} onChange={() => setPicked(allPicked ? new Set() : new Set(open.map((l) => l.id)))} />} />
+          <tbody>{leads.map((l) => <SavedRow key={l.id} lead={l} store={store} run={run} say={say} picked={picked.has(l.id)} toggle={() => toggle(l.id)} />)}</tbody>
         </LeadTable>
       )}
       {store.more && <Button variant="outline" className="mt-3" onClick={store.more}>Show more</Button>}
+      {emailing && <Outreach leads={emailing} close={(result) => { setEmailing(undefined); if (result) { setPicked(new Set()); say({ text: result }); } }} />}
     </section>
   );
 }
 
-function SavedRow({ lead, store, run }: { lead: SavedLead; store: LeadStore; run: (w: () => Promise<unknown>) => Promise<void> }) {
+type RowProps = { lead: SavedLead; store: LeadStore; run: (w: () => Promise<unknown>) => Promise<void>; say: Props["say"]; picked: boolean; toggle: () => void };
+
+function SavedRow({ lead, store, run, say, picked, toggle }: RowProps) {
+  const design = store.designUrl(lead);
+  // For businesses without an email: paste it into their Facebook page or contact form.
+  const copy = () => run(async () => {
+    await navigator.clipboard.writeText(fill(storedTemplate().message, lead, new URL(design, location.href).href));
+    say({ text: `Copied the message for ${lead.name}.` });
+  });
   return (
     <tr className="border-t align-top">
+      <td className="p-3">
+        {lead.optedOut ? <Badge variant="outline">Opted out</Badge> : lead.emailedAt ? <Badge variant="success">Emailed</Badge>
+          : canEmail(lead) && <input type="checkbox" aria-label={`Select ${lead.name}`} className="accent-primary size-4" checked={picked} onChange={toggle} />}
+      </td>
       <LeadCells lead={lead} />
-      <td className="min-w-40 p-3">
+      <td className="p-3 whitespace-nowrap">
+        {!lead.optedOut && <>
+          <a className="text-primary block underline underline-offset-2" href={design} target="_blank" rel="noopener noreferrer">View design</a>
+          <button type="button" className="text-primary cursor-pointer underline underline-offset-2" onClick={copy}>Copy message</button>
+        </>}
+        <button type="button" className="text-muted-foreground block cursor-pointer underline underline-offset-2" aria-label={`Remove ${lead.name}`}
+          onClick={() => { if (confirm(`Remove ${lead.name} and its notes? Its design page will stop working too.`)) void run(() => store.remove(lead.id)); }}>Remove</button>
+      </td>
+      <td className="min-w-48 p-3">
         <NativeSelect aria-label={`Status of ${lead.name}`} value={lead.status}
           onChange={(e) => { const status = e.target.value as Status; void run(() => store.update(lead.id, { status })); }}>{statusOptions}</NativeSelect>
       </td>
-      <td className="min-w-40 p-3">
+      <td className="min-w-48 p-3">
         <Notes lead={lead} save={(notes) => run(() => store.update(lead.id, { notes }))} />
-      </td>
-      <td className="p-1.5">
-        <Button variant="ghost" size="sm" className="px-2" aria-label={`Remove ${lead.name}`}
-          onClick={() => { if (confirm(`Remove ${lead.name} and its notes?`)) void run(() => store.remove(lead.id)); }}>Remove</Button>
       </td>
     </tr>
   );

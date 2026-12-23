@@ -12,6 +12,8 @@ export type LeadStore = {
   more: (() => void) | null;
   save: (leads: Lead[]) => Promise<number>;
   update: (id: string, change: { status?: Status; notes?: string }) => Promise<unknown>;
+  /** The page that shows this business its design. */
+  designUrl: (lead: SavedLead) => string;
   remove: (id: string) => Promise<unknown>;
   /** Every saved lead with this status, for exporting. */
   all: () => Promise<SavedLead[]>;
@@ -19,8 +21,8 @@ export type LeadStore = {
 export type UseLeads = (status: Status | undefined, shownIds: string[]) => LeadStore;
 
 const PAGE = 50;
-const fromDoc = ({ _id, name, category, phone, email, social, address, city, state, zip, confidence, status, notes }: Doc<"leads">): SavedLead =>
-  ({ id: _id, name, category, phone, email, social, address, city, state, zip, confidence, status, notes });
+const fromDoc = ({ _id, name, category, phone, email, social, address, city, state, zip, confidence, status, notes, slug, emailedAt, optedOut }: Doc<"leads">): SavedLead =>
+  ({ id: _id, name, category, phone, email, social, address, city, state, zip, confidence, status, notes, slug, emailedAt, optedOut });
 
 export const useLiveLeads: UseLeads = (status, shownIds) => {
   const convex = useConvex();
@@ -39,6 +41,7 @@ export const useLiveLeads: UseLeads = (status, shownIds) => {
       return added;
     },
     update: (id, change) => update({ id: id as Id<"leads">, ...change }),
+    designUrl: (l) => `/p/${l.slug}`,
     remove: (id) => remove({ id: id as Id<"leads"> }),
     all: async () => {
       const out: SavedLead[] = [];
@@ -83,6 +86,8 @@ export const useLocalLeads: UseLeads = (status) => {
       return added.length;
     },
     update: async (id, change) => write((r) => r.map((l) => (l.id === id ? { ...l, ...change } : l))),
+    designUrl: ({ name, category, phone, address, city, state, zip }) =>
+      `/p/local?d=${encodeURIComponent(JSON.stringify({ name, category, phone, address, city, state, zip }))}`,
     remove: async (id) => write((r) => r.filter((l) => l.id !== id)),
     all: async () => shown,
   };

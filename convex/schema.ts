@@ -19,5 +19,21 @@ export default defineSchema({
     notes: v.string(),
     savedBy: v.string(), // email
     updatedAt: v.number(),
-  }).index("by_place", ["placeId"]).index("by_status", ["status"]),
+    slug: v.string(), // the address of this business's design: /p/<slug>
+    emailedAt: v.optional(v.number()),
+    optedOut: v.optional(v.boolean()),
+  }).index("by_place", ["placeId"]).index("by_status", ["status"]).index("by_slug", ["slug"]),
+
+  // Every outreach email. Kept when a lead is removed, so nobody is emailed twice.
+  outreach: defineTable({
+    email: v.string(),
+    slug: v.string(),
+    // sending: handed to the mail server. failed: definitely not sent, so it may be tried again.
+    status: v.union(v.literal("sending"), v.literal("sent"), v.literal("failed")),
+    sentBy: v.string(),
+    error: v.optional(v.string()),
+  }).index("by_email", ["email"]).index("by_slug", ["slug"]),
+
+  // People who asked not to be contacted. Never delete these.
+  optOuts: defineTable({ email: v.string() }).index("by_email", ["email"]),
 });

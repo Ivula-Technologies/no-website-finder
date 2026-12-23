@@ -31,7 +31,7 @@ export const STATUSES = {
   not_interested: "Not interested",
 } as const;
 export type Status = keyof typeof STATUSES;
-export type SavedLead = Lead & { status: Status; notes: string };
+export type SavedLead = Lead & { status: Status; notes: string; slug?: string; emailedAt?: number; optedOut?: boolean };
 
 export const webStatus = (l: Pick<Lead, "social">) => (l.social ? "Social page only" : "None found");
 export const googleUrl = (l: Pick<Lead, "name" | "city" | "state">) =>
