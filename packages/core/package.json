@@ -1,0 +1,12 @@
+{
+  "name": "@finder/core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./server": "./src/server.ts" },
+  "dependencies": {
+    "fflate": "^0.8.2",
+    "hyparquet": "^1.35.3",
+    "hyparquet-compressors": "^1.1.5"
+  }
+}

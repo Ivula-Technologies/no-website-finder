@@ -1,12 +1,17 @@
+node_modules
+.next
+.env*.local
+.env
+*.tsbuildinfo
+next-env.d.ts
+.convex
 .venv/
 .cache/
 __pycache__/
 .pytest_cache/
-exports/
 
 # Lead data and builds never go to GitHub
+exports/
 *.xlsx
 *.csv
 *.zip
-.env*
-.vercel

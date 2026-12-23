@@ -1,0 +1,39 @@
+name: Deploy Convex
+
+# Puts the live database's code up whenever main changes. The website is uploaded to cPanel separately.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: convex-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - name: Deploy
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          case "$CONVEX_DEPLOY_KEY" in
+            prod:*) npx convex deploy ;;
+            "") echo "::error::Add the CONVEX_DEPLOY_KEY secret in this repository's settings, then run this again."; exit 1 ;;
+            *) echo "::error::CONVEX_DEPLOY_KEY must be a production deploy key (it starts with prod:)."; exit 1 ;;
+          esac

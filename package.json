@@ -1,0 +1,29 @@
+{
+  "name": "no-website-finder",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:backend": "convex dev",
+    "dev:web": "npm run dev -w apps/web",
+    "build:web": "npm run build -w apps/web",
+    "test": "vitest run",
+    "typecheck": "tsc -p convex --noEmit && npm run typecheck -w apps/web",
+    "state": "tsx packages/core/scripts/state.ts",
+    "package:cpanel": "bash scripts/cpanel.sh"
+  },
+  "dependencies": {
+    "convex": "^1.52.0"
+  },
+  "devDependencies": {
+    "@edge-runtime/vm": "^5.0.0",
+    "@types/node": "^22",
+    "convex-test": "^0.0.76",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.0"
+  }
+}

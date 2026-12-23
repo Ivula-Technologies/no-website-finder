@@ -1,58 +1,79 @@
 # No Website Finder
 
-Finds small US businesses that have no website, with phone, email, social page and address, and exports them to Excel or Google Sheets. Free, with no API key or account.
+Finds small US businesses that have no website, with phone, email, social page and address. Save the ones you want, track who you've contacted, and export to Excel or Google Sheets. Email each one a website design made for it, and offer to build something closer to their brand. Private: only the people you list can get in. The design pages (`/p/…`) and opt-out page (`/u/…`) are public, but unlisted.
 
-## Start it
+## Stack
 
-1. Install [Python](https://www.python.org/downloads/) 3.10 or newer.
-2. Windows: double-click `start.bat`. Mac: right-click `start.command` and choose Open.
-3. The app opens at http://localhost:8765.
+| Layer | Tool |
+| --- | --- |
+| Database and backend | [Convex](https://convex.dev) (`convex/`): the shared list of saved leads |
+| Sign-in | [Clerk](https://clerk.com) |
+| Website | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui (`apps/web`) |
+| Business data | [Overture Maps](https://overturemaps.org) places, read directly by the website's server. Free, no key |
+| Hosting | Vercel, or cPanel's Setup Node.js App |
 
-**Google Sheets:** click *Copy for Google Sheets*, open a new sheet, click A1 and paste.
+```
+convex/          saved leads, statuses and notes, and who has access
+packages/core/   search, filtering, website check and exports (+ tests)
+apps/web/        Next.js website
+```
 
-**Whole states without the browser** (use `.venv\Scripts\python` on Windows):
+## Run it
 
-    .venv/bin/python bulk.py TN GA
-    .venv/bin/python bulk.py ALL
+```bash
+npm install
+npm test
+npm run dev:web        # http://localhost:3000
+```
+
+With no keys, `dev:web` runs without sign-in and keeps saved leads in your browser. A deployed site with no keys stays locked.
+
+Whole states, straight to Excel files in `exports/`: `npm run state -- TN GA`, or `npm run state -- ALL`.
+
+## Go live
+
+1. **Convex:** run `npx convex dev` once from the repo root. It creates the project and writes `NEXT_PUBLIC_CONVEX_URL`.
+2. **Clerk:** create an application and add a JWT template named `convex` (the Convex preset, which includes `email` and `email_verified`). Under Restrictions, turn off public sign-ups.
+3. **Convex dashboard > Environment variables:** set `CLERK_JWT_ISSUER_DOMAIN` (from the Clerk template) and `ALLOWED_EMAILS`.
+4. **Vercel > Settings:** set Root Directory to `apps/web`, the framework to Next.js, and the variables in `apps/web/.env.example`. Use `cd ../.. && npx convex deploy --cmd 'npm run build:web'` as the build command, and add a production `CONVEX_DEPLOY_KEY` from Convex.
+5. **Domain:** add the subdomain in Vercel, and use a Clerk production instance for it.
+
+**Convex from GitHub:** `.github/workflows/convex-deploy.yml` tests and deploys `convex/` on every push to `main`, so `npx convex deploy` never has to be run by hand. Do step 3 in the **production** deployment first, then create a production deploy key there and save it as the repository secret `CONVEX_DEPLOY_KEY`.
+
+`ALLOWED_EMAILS` is needed in both places: Convex uses it to protect saved leads, and the website to protect searching. If either is empty, nobody gets in.
+
+**cPanel instead of Vercel:** skip step 4. Once Convex is deployed, build the package with the production values:
+
+```bash
+NEXT_PUBLIC_CONVEX_URL=... NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=... npm run package:cpanel
+```
+
+Extract `finder-cpanel.zip` in the application root of a Setup Node.js App (Node 20.9 or newer, startup file `server.js`), add `CLERK_SECRET_KEY`, `ALLOWED_EMAILS` and the email settings from `apps/web/.env.example` as environment variables there, and restart. Don't press *Run NPM Install*: everything is included. Set `MAX_PLACES` lower if the plan has under 1 GB of memory.
+
+`convex/_generated` is committed so the project typechecks before the first `npx convex dev`; that command regenerates it.
+
+## Emailing designs
+
+In *My leads*, tick businesses and choose *Email a design*. You review the message before anything is sent. Each business gets a page designed for its trade from its public listing, marked as a design idea and not its official website.
+
+- Set `SITE_URL`, `SMTP_*` and `OUTREACH_ADDRESS` (see `apps/web/.env.example`) where the website runs. Until then, sending is off.
+- Use a mailbox on your own domain. Resend and similar services don't allow cold email.
+- At most 20 emails go out in 24 hours. Set `OUTREACH_DAILY_LIMIT` in Convex to change it, and raise it slowly.
+- An address is never emailed twice, and anyone who opts out is never emailed again. `convex/outreach.ts` enforces both.
+- Every email says it is an advertisement and includes your postal address and an opt-out link, as US law (CAN-SPAM) requires.
+- No email address? *Copy message* gives you the text to paste into their Facebook page or contact form.
 
 ## How it decides a business has no website
 
-Data comes from [Overture Maps](https://overturemaps.org) places, and the app always uses the newest release. A business is kept when no website is listed, or only a profile page such as Facebook or Linktree. It is then removed if:
+A business is kept when no website is listed, or only a profile page such as Facebook. It is then removed if another listing with the same phone or name has a website, its email uses its own domain, it looks like a chain, church, park, school, bank or similar, or the listing is closed or under 50% confidence.
 
-- another listing with the same phone or name does have a website
-- its email uses its own domain (`joe@joesplumbing.com`)
-- it looks like a chain, or is a church, park, school, bank, government office or similar
-- it is marked closed, or the listing confidence is under 50%
-
-*Double-check for websites* also tries likely addresses such as `joesplumbing.com`, and removes the business if that page shows its phone number, or its name and city. It checks the businesses shown on screen (up to 1,000).
+*Double-check for websites* also tries likely addresses such as `joesplumbing.com`, and removes the business if that page shows its phone number, or its name and city.
 
 ## Limits
 
-- Some businesses will still have a site the data missed. Use the *Google it* link before you contact them.
-- The data has business contacts, not owners' names, and nothing about company size. "Small" means chains are filtered out.
-- Before cold calling, texting or emailing, check the rules that apply to you: the Do Not Call registry, TCPA and CAN-SPAM.
+- Some businesses will still have a site the data missed. Use *Google it* before you contact them.
+- There are no owners' names or company sizes in the data.
+- One search on the website covers up to about 600,000 places. Use `npm run state` for large states.
+- Before cold calling, texting or emailing, check the Do Not Call registry, TCPA and CAN-SPAM rules.
 
-## Hosting it privately
-
-Every hosted copy needs `APP_PASSWORD` (12 or more characters). Every page, search and download then asks for it, and search engines are told not to index the site. A hosted copy with no password stays locked. Never commit the password or exported leads.
-
-### cPanel
-
-Needs **Setup Python App** with Python 3.10 or newer, and about 1 GB of memory for the account.
-
-1. **Domains**: create `finder.ivulatechnologies.com`. Keep its document root separate from the app folder below.
-2. **File Manager**: in your home folder, not `public_html`, create `finder-app` and extract the package into it.
-3. **Setup Python App > Create Application**: application root `finder-app`, application URL `finder.ivulatechnologies.com`, startup file `passenger_wsgi.py`, entry point `application`.
-4. Under **Environment variables**, add `APP_PASSWORD`, then save.
-5. Under **Configuration files**, add `requirements.txt`, then **Run Pip Install**.
-6. **Restart** the app. In **SSL/TLS Status** run AutoSSL, and in **Domains** turn on **Force HTTPS Redirect**. Signing in only works over https.
-
-Searches are limited to areas of about 530,000 places, which covers 10 miles around almost any city (5 miles for New York) and uses roughly 620 MB. If your plan has more memory, raise `MAX_PLACES`; if searches fail with a 503 or 508 error, lower it.
-
-### Other servers
-
-On Vercel, set `APP_PASSWORD` and redeploy. Elsewhere, also set `HOSTED=1`.
-
-## Data
-
-Business listings and town locations: Overture Maps Foundation. Town data in `data/cities.json.gz` includes data © OpenStreetMap contributors, under the ODbL. `python build_cities.py` refreshes it.
+Town locations in `apps/web/data/cities.json.gz` come from Overture Maps and include data © OpenStreetMap contributors, under the ODbL.
