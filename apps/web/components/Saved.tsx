@@ -88,6 +88,7 @@ function SavedRow({ lead, store, run, say, picked, toggle }: RowProps) {
           onChange={(e) => { const status = e.target.value as Status; void run(() => store.update(lead.id, { status })); }}>{statusOptions}</NativeSelect>
       </td>
       <td className="min-w-48 p-3">
+        {lead.interest && <p className="mb-2 max-w-72 text-sm break-words whitespace-pre-line"><b>Likes the design.</b>{" "}{[lead.interest.name, lead.interest.contact, lead.interest.message].filter(Boolean).join("\n")}</p>}
         <Notes lead={lead} save={(notes) => run(() => store.update(lead.id, { notes }))} />
       </td>
     </tr>

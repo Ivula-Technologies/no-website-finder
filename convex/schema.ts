@@ -10,6 +10,9 @@ export const leadV = v.object({
   social: v.string(), address: v.string(), city: v.string(), state: v.string(), zip: v.string(), confidence: v.number(),
 });
 
+export const placeV = v.object({ label: v.string(), lat: v.number(), lon: v.number(), radius: v.number() });
+export const templateV = v.object({ subject: v.string(), message: v.string() });
+
 export default defineSchema({
   // One shared list for everyone allowed in, so two people don't contact the same business.
   leads: defineTable({
@@ -22,7 +25,10 @@ export default defineSchema({
     slug: v.string(), // the address of this business's design: /p/<slug>
     emailedAt: v.optional(v.number()),
     optedOut: v.optional(v.boolean()),
-  }).index("by_place", ["placeId"]).index("by_status", ["status"]).index("by_slug", ["slug"]),
+    queued: v.optional(v.boolean()), // waiting for the autopilot to email it
+    // They pressed "I like it" on their design.
+    interest: v.optional(v.object({ name: v.string(), contact: v.string(), message: v.string(), at: v.number() })),
+  }).index("by_queued", ["queued"]).index("by_place", ["placeId"]).index("by_status", ["status"]).index("by_slug", ["slug"]),
 
   // Every outreach email. Kept when a lead is removed, so nobody is emailed twice.
   outreach: defineTable({
@@ -32,7 +38,19 @@ export default defineSchema({
     status: v.union(v.literal("sending"), v.literal("sent"), v.literal("failed")),
     sentBy: v.string(),
     error: v.optional(v.string()),
+    optedOut: v.optional(v.boolean()),
   }).index("by_email", ["email"]).index("by_slug", ["slug"]),
+
+  // The autopilot's settings and progress. One row.
+  autopilot: defineTable({
+    on: v.boolean(),
+    places: v.array(v.object({ ...placeV.fields, offset: v.number(), done: v.boolean() })),
+    types: v.array(v.string()),
+    template: templateV,
+    failures: v.number(), // in a row
+    note: v.string(), // what it did last, or why it stopped
+    noteAt: v.number(),
+  }),
 
   // People who asked not to be contacted. Never delete these.
   optOuts: defineTable({ email: v.string() }).index("by_email", ["email"]),
