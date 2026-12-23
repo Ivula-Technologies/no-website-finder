@@ -3,6 +3,7 @@ import json
 import math
 import os
 import re
+import tempfile
 import threading
 import urllib.parse
 import urllib.request
@@ -14,7 +15,11 @@ import pyarrow.dataset as ds
 import pyarrow.fs as pafs
 
 BUCKET = "overturemaps-us-west-2"
-CACHE = Path(__file__).parent / ".cache"
+# Hosts like Vercel only allow writing to the temp folder.
+CACHE = (Path(tempfile.gettempdir()) if os.environ.get("VERCEL") else Path(__file__).parent) / ".cache"
+
+# Tennessee (540k places in its box) peaks at 1.5 GB; the free Vercel server has 2 GB.
+HOSTED_MAX_PLACES = 600_000
 
 STATES = {
     "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
@@ -97,7 +102,7 @@ COLUMNS = {
     "name": pc.field("names", "primary"), "lat": pc.field("bbox", "ymin"),
     "lon": pc.field("bbox", "xmin"), "hierarchy": pc.field("taxonomy", "hierarchy"),
     "brand_id": pc.field("brand", "wikidata"), "brand_name": pc.field("brand", "names", "primary"),
-    **{c: pc.field(c) for c in ("websites", "emails", "socials", "phones", "addresses",
+    **{c: pc.field(c) for c in ("id", "websites", "emails", "socials", "phones", "addresses",
                                 "confidence", "operating_status")},
 }
 
@@ -213,8 +218,12 @@ def _load(area):
             return (_miles(lat, lon, r["lat"], r["lon"]) <= radius
                     and _is_us(r))
     x, y = pc.field("bbox", "xmin"), pc.field("bbox", "ymin")
-    scanner = _dataset("theme=places/type=place").scanner(
-        columns=COLUMNS, filter=(x >= w) & (x <= e) & (y >= s) & (y <= n), batch_size=20000)
+    box = (x >= w) & (x <= e) & (y >= s) & (y <= n)
+    places = _dataset("theme=places/type=place")
+    if os.environ.get("VERCEL") and places.count_rows(filter=box) > HOSTED_MAX_PLACES:
+        raise FinderError("That area is too big for the online copy. Search around a city "
+                          "instead, or run the app on your computer for whole large states.")
+    scanner = places.scanner(columns=COLUMNS, filter=box, batch_size=20000)
     for batch in scanner.to_batches():
         for r in batch.to_pylist():
             if inside(r):
@@ -269,7 +278,7 @@ def find_leads(rows, types=(), need_phone=True, need_email=False, min_confidence
     wanted = set().union(*(BUSINESS_TYPES[t] for t in types)) if types else None
     site_phones, site_names = set(), set()
     name_places = defaultdict(set)
-    candidates, total = [], 0
+    candidates, total, stats = [], 0, Counter()
     for r in rows:
         total += 1
         name = (r["name"] or "").strip()
@@ -280,24 +289,23 @@ def find_leads(rows, types=(), need_phone=True, need_email=False, min_confidence
         if own_site(r["websites"]):
             site_phones.update(digits(p) for p in r["phones"] or [])
             site_names.add(k)
+            continue
+        stats["no_website"] += 1
+        # Drop what we can straight away, so big states fit in memory.
+        levels = set(r["hierarchy"] or [])
+        if not levels or levels & EXCLUDED:
+            stats["not_business"] += 1
+        elif wanted and not levels & wanted:
+            stats["other_type"] += 1
+        elif (r["operating_status"] or "open") != "open" or (r["confidence"] or 0) < min_confidence:
+            stats["closed_or_doubtful"] += 1
         else:
             candidates.append((name, k, r))
     site_phones.discard("")
 
-    stats = Counter(scanned=total, no_website=len(candidates))
+    stats["scanned"] = total
     leads, seen = [], {}
     for name, k, r in candidates:
-        hierarchy = r["hierarchy"] or []
-        levels = set(hierarchy)
-        if not levels or levels & EXCLUDED:
-            stats["not_business"] += 1
-            continue
-        if wanted and not levels & wanted:
-            stats["other_type"] += 1
-            continue
-        if (r["operating_status"] or "open") != "open" or (r["confidence"] or 0) < min_confidence:
-            stats["closed_or_doubtful"] += 1
-            continue
         if r["brand_id"] or r["brand_name"] or len(name_places[k]) >= 4 or any(k.startswith(c) for c in CHAINS):
             stats["chain"] += 1
             continue
@@ -315,7 +323,7 @@ def find_leads(rows, types=(), need_phone=True, need_email=False, min_confidence
         socials = profiles + [s for s in r["socials"] or [] if s]
         street, city, state, zip_code = _address(r)
         lead = {
-            "name": name, "category": hierarchy[-1].replace("_", " ").capitalize(),
+            "id": r["id"], "name": name, "category": r["hierarchy"][-1].replace("_", " ").capitalize(),
             "phone": ", ".join(map(format_phone, phones)), "email": ", ".join(emails),
             "social": socials[0] if socials else "", "address": street, "city": city,
             "state": state, "zip": zip_code,
@@ -336,8 +344,6 @@ def find_leads(rows, types=(), need_phone=True, need_email=False, min_confidence
         lead["search_url"] = f"https://www.google.com/search?q={q}"
         leads.append(lead)
     leads.sort(key=lambda x: (not (x["phone"] and x["email"]), -x["confidence"], x["name"].lower()))
-    for i, lead in enumerate(leads):
-        lead["id"] = i
     stats["leads"] = len(leads)
     return leads, dict(stats)
 

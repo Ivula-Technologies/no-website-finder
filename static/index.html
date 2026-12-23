@@ -90,7 +90,7 @@ async function api(url,body){
   let r; try{r=await fetch(url,body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}
   catch{throw Error('The app is not running. Start it again, then retry.')}
   const data=await r.json().catch(()=>({}));
-  if(!r.ok)throw Error(data.error||(r.status==404?'That search has expired. Run it again.':'Something went wrong. Please try again.'));
+  if(!r.ok)throw Error(data.error||(r.status==504?'That search took too long. Try a city instead of a whole state.':'Something went wrong. Please try again.'));
   return data}
 function el(tag,text,props){const e=document.createElement(tag);if(text!=null)e.textContent=text;return Object.assign(e,props)}
 const cityLabel=c=>`${c.name}, ${c.state}`;
@@ -126,7 +126,7 @@ $('form').onsubmit=async e=>{e.preventDefault();closeHits();clearTimeout(timer);
       if(!chosen){const h=await api('/api/cities?q='+encodeURIComponent($('city').value));
         if(!h.length)throw Error('No US city by that name. Try "City, ST".');pick(h[0])}
       Object.assign(q,{lat:chosen.lat,lon:chosen.lon,radius:$('radius').value,label:cityLabel(chosen)})}
-    result=await api('/api/search',q);total=result.stats.leads;show();
+    result=await api('/api/search',q);result.search=q;result.exclude=[];total=result.stats.leads;show();
     say(total?'':'Nothing matched. Try a larger radius, more business types, or untick a contact requirement.');
   }catch(err){say(err.message,true)}
   $('go').disabled=false};
@@ -142,23 +142,30 @@ function show(){
     tr.append(a,el('td',l.phone,{className:'n'}),el('td',l.email,{className:'e'}),el('td',[l.address,l.city,[l.state,l.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')),o);return tr}));
   $('more').textContent=total>result.leads.length?`Showing the first ${num(result.leads.length)}. Exports include all ${num(total)}.`:''}
 
-$('xlsx').onclick=()=>location.href=`/download/${result.id}.xlsx`;
-$('csv').onclick=()=>location.href=`/download/${result.id}.csv`;
+async function exportFile(kind){
+  const r=await fetch('/api/export/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({search:result.search,exclude:result.exclude})});
+  if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'Could not make the file. Please try again.');
+  return{blob:await r.blob(),name:(r.headers.get('Content-Disposition')||'').match(/filename="(.+?)"/)?.[1]}}
+for(const kind of['xlsx','csv'])$(kind).onclick=async()=>{
+  $(kind).disabled=true;say('Preparing the file…');
+  try{const f=await exportFile(kind),a=el('a',null,{href:URL.createObjectURL(f.blob),download:f.name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);say('')}
+  catch(e){say(e.message,true)}
+  $(kind).disabled=false};
 $('sheets').onclick=async()=>{
   try{
     // Safari only allows the copy if the clipboard is claimed before the data arrives.
-    const text=fetch(`/download/${result.id}.tsv`).then(r=>{if(!r.ok)throw Error();return r.blob()}).then(b=>new Blob([b],{type:'text/plain'}));
+    const text=exportFile('tsv').then(f=>new Blob([f.blob],{type:'text/plain'}));
     await navigator.clipboard.write([new ClipboardItem({'text/plain':text})]);
     say('Copied. ');$('msg').append(el('a','Open a new Google Sheet',{href:'https://sheets.new',target:'_blank',rel:'noopener'}),', click cell A1 and paste.');
   }catch{say('Could not copy. Download the Excel file and open it in Google Sheets with File > Import.',true)}};
 
 $('check').onclick=async()=>{
-  const r=result,ids=r.leads.map(l=>l.id),n=ids.length;let removed=0;$('check').disabled=$('go').disabled=true;
+  const r=result,all=[...r.leads],n=all.length;let removed=0;$('check').disabled=$('go').disabled=true;
   try{for(let i=0;i<n;i+=20){
       say(`Checking ${num(Math.min(i+20,n))} of ${num(n)}… ${removed} had a website`);
-      const d=await api('/api/check/'+r.id,{ids:ids.slice(i,i+20),first:i==0});
-      removed+=Object.keys(d.found).length;total=d.remaining;r.leads=r.leads.filter(l=>!(l.id in d.found));
-      if(Object.keys(d.found).length)show()}
+      const d=await api('/api/check',{leads:all.slice(i,i+20),first:i==0});
+      const ids=Object.keys(d.found);removed+=ids.length;total-=ids.length;r.exclude.push(...ids);r.leads=r.leads.filter(l=>!(l.id in d.found));
+      if(ids.length)show()}
     say(`Checked ${num(n)}. Removed ${removed} that turned out to have a website.`)
   }catch(e){say(e.message,true)}
   $('check').disabled=$('go').disabled=false};

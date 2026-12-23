@@ -34,4 +34,6 @@ Data comes from [Overture Maps](https://overturemaps.org) places, and the app al
 
 ## Hosting it privately
 
-Set `HOSTED=1` and `APP_PASSWORD` (12 or more characters) on the server. Every page, search and download then needs the password, and search engines are told not to index it. A hosted copy with no password stays locked. Never commit the password or exported leads.
+On Vercel, set `APP_PASSWORD` (12 or more characters) in the project's environment variables, then redeploy. On other servers also set `HOSTED=1`. Every page, search and download then needs the password, and search engines are told not to index it. A hosted copy with no password stays locked. Never commit the password or exported leads.
+
+The Vercel copy handles cities and smaller states. Large states such as California need about 4 GB of memory, so run those on your own computer.

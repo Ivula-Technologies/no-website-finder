@@ -15,7 +15,7 @@ import webcheck
 def place(name="Joe's Plumbing", phone="+14235550101", site=None, email=None, social=None,
           cat=("services_and_business", "home_service", "plumbing"), city="Chattanooga",
           street="1 Main St", status="open", conf=0.9, brand=None):
-    return {"name": name, "websites": site and [site], "emails": email and [email],
+    return {"id": name + str(phone), "name": name, "websites": site and [site], "emails": email and [email],
             "socials": social and [social], "phones": phone and [phone], "brand_id": brand, "brand_name": None,
             "addresses": [{"freeform": street, "locality": city, "region": "US-TN",
                            "postcode": "37402-1234", "country": "US"}],
@@ -91,11 +91,14 @@ def test_api_flow(monkeypatch):
     monkeypatch.setattr(webcheck, "fetch", {"example.com": "ok", "annsnails.com": "423-555-0177"}.get)
     c = webapp.app.test_client()
     assert c.post("/api/search", json={}).status_code == 400
-    r = c.post("/api/search", json={"state": "TN", "need_phone": True}).json
+    q = {"state": "TN", "need_phone": True}
+    r = c.post("/api/search", json=q).json
     assert r["stats"]["leads"] == 2
-    d = c.post(f"/api/check/{r['id']}", json={"ids": [0, 1], "first": True}).json
-    assert list(d["found"].values()) == ["annsnails.com"] and d["remaining"] == 1
-    x = c.get(f"/download/{r['id']}.xlsx")
-    assert load_workbook(io.BytesIO(x.data)).active.max_row == 2
+    found = c.post("/api/check", json={"leads": r["leads"], "first": True}).json["found"]
+    assert list(found.values()) == ["annsnails.com"]
+    webapp.SEARCHES.clear()  # as if another server answered
+    x = c.post("/api/export/xlsx", json={"search": q, "exclude": list(found)})
+    ws = load_workbook(io.BytesIO(x.data)).active
+    assert ws.max_row == 2 and ws["A2"].value == "Joe's Plumbing"
     assert "no-website-leads-tennessee.xlsx" in x.headers["Content-Disposition"]
-    assert c.get("/download/nope.xlsx").status_code == 404
+    assert c.post("/api/export/exe", json={"search": q}).status_code == 404
