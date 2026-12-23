@@ -40,7 +40,13 @@ Whole states, straight to Excel files in `exports/`: `npm run state -- TN GA`, o
 
 `ALLOWED_EMAILS` is needed in both places: Convex uses it to protect saved leads, and the website to protect searching. If either is empty, nobody gets in.
 
-**cPanel instead of Vercel:** with the `NEXT_PUBLIC_*` variables set, run `STANDALONE=1 npm run build:web`, then copy `apps/web/.next/static` to `apps/web/.next/standalone/apps/web/.next/static`. Upload the contents of `apps/web/.next/standalone` and use `apps/web/server.js` as the startup file. Set `MAX_PLACES` lower if the plan has under 1 GB of memory.
+**cPanel instead of Vercel:** skip step 4. After `npx convex deploy`, build the package with the production values:
+
+```bash
+NEXT_PUBLIC_CONVEX_URL=... NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=... npm run package:cpanel
+```
+
+Extract `finder-cpanel.zip` in the application root of a Setup Node.js App (Node 20.9 or newer, startup file `server.js`), add `CLERK_SECRET_KEY` and `ALLOWED_EMAILS` as environment variables there, and restart. Don't press *Run NPM Install*: everything is included. Set `MAX_PLACES` lower if the plan has under 1 GB of memory.
 
 `convex/_generated` is committed so the project typechecks before the first `npx convex dev`; that command regenerates it.
 
