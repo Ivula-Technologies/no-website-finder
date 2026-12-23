@@ -1,6 +1,6 @@
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { checkLead, findLeads, matches, ownSite, suggestCities, toText, toXlsx, type Place } from "../src/server";
+import { checkLead, findLeads, matches, nextCity, ownSite, suggestCities, toText, toXlsx, type Place } from "../src/server";
 
 process.env.CITIES_FILE = new URL("../../../apps/web/data/cities.json.gz", import.meta.url).pathname;
 const all = { types: [], needPhone: true, needEmail: false };
@@ -76,4 +76,6 @@ it("suggests cities, biggest first", async () => {
   expect((await suggestCities("chattanoo"))[0]).toMatchObject({ name: "Chattanooga", state: "TN" });
   expect((await suggestCities("portland, me"))[0].state).toBe("ME");
   expect(await suggestCities("x")).toEqual([]);
+  const first = (await nextCity([]))!.label;
+  expect((await nextCity([first]))!.label).not.toBe(first);
 });

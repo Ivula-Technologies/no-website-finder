@@ -12,8 +12,6 @@ export const sender = (): Sender => ({
   name: process.env.OUTREACH_NAME?.trim() || undefined,
   whatsapp: process.env.OUTREACH_WHATSAPP?.replace(/\D/g, "") || undefined,
 });
-/** Where news about interested clients goes. */
-export const ownerEmail = () => (process.env.OWNER_EMAIL || process.env.ALLOWED_EMAILS || "").split(",")[0].trim();
 
 export type Sent = { status: "sent" } | { status: "failed" | "unsure"; error: string; stop: boolean };
 

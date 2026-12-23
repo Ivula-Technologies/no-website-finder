@@ -13,35 +13,35 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 type State = FunctionReturnType<typeof api.autopilot.status>;
-type Config = { on: boolean; places: Place[]; types: string[]; template: Template };
+type Config = { on: boolean; places: Place[]; types: string[]; template: Template; perDay: number };
 
 export function Autopilot() {
   const state = useQuery(api.autopilot.status);
   const configure = useMutation(api.autopilot.configure);
-  const [site, setSite] = useState<boolean>();
-  useEffect(() => { outreachSettings().then((r) => setSite(r.autopilot), () => setSite(false)); }, []);
+  const [site, setSite] = useState<string[]>();
+  useEffect(() => { outreachSettings().then((r) => setSite(r.missing), () => setSite([])); }, []);
   if (!state || site === undefined) return <p>Loading…</p>;
-  return <AutopilotForm state={state} site={site} configure={configure} />;
+  return <AutopilotForm state={state} missing={site} configure={configure} />;
 }
 
-export function AutopilotForm({ state, site, configure }: { state: State; site: boolean; configure: (c: Config) => Promise<unknown> }) {
+export function AutopilotForm({ state, missing, configure }: { state: State; missing: string[]; configure: (c: Config) => Promise<unknown> }) {
   const { row } = state;
   const [places, setPlaces] = useState<Place[]>(row?.places ?? STARTER_PLACES);
   const [types, setTypes] = useState(row?.types ?? []);
   const [template, setTemplate] = useState(row?.template ?? DEFAULT_TEMPLATE);
+  const [perDay, setPerDay] = useState(row?.perDay ?? 50);
   const [city, setCity] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const on = Boolean(row?.on);
-  const missing = [!state.ready && "SITE_URL and AUTOPILOT_SECRET in Convex", !site && "AUTOPILOT_SECRET and the email settings in cPanel"].filter(Boolean);
-  const problem = places.length ? templateProblem(template) : "Add at least one place.";
+  const problem = templateProblem(template) ?? (perDay >= 1 && perDay <= 250 ? null : "Choose 1 to 250 emails a day.");
   const done = new Set(row?.places.filter((p) => p.done).map((p) => p.label));
 
   async function save(next: boolean) {
     setBusy(true);
     setError("");
     try {
-      await configure({ on: next, places: places.map(({ label, lat, lon, radius }) => ({ label, lat, lon, radius })), types, template });
+      await configure({ on: next, places: places.map(({ label, lat, lon, radius }) => ({ label, lat, lon, radius })), types, template, perDay });
     } catch { setError("That didn't save. Please try again."); }
     setBusy(false);
   }
@@ -51,7 +51,7 @@ export function AutopilotForm({ state, site, configure }: { state: State; site: 
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-5">
         <div>
           <h2 className="text-lg font-semibold">Autopilot is {on ? "on" : "off"}</h2>
-          <p className="text-muted-foreground max-w-[65ch] text-sm">It finds businesses without a website and emails each one a design. You get an email when one of them likes it, or if it has to stop.</p>
+          <p className="text-muted-foreground max-w-[65ch] text-sm">It finds businesses without a website and emails each one a design. You only hear from it when one of them likes it, or if something needs fixing.</p>
           {row && <p className="mt-2 text-sm">{row.note} <span className="text-muted-foreground">{new Date(row.noteAt).toLocaleString()}</span></p>}
           <p className="mt-1 text-sm tabular-nums">{state.sent} of {state.limit} emails in the last 24 hours. {state.waiting} businesses waiting.</p>
         </div>
@@ -59,14 +59,15 @@ export function AutopilotForm({ state, site, configure }: { state: State; site: 
           {on && <Button variant="outline" disabled={busy || !!problem} onClick={() => save(true)}>Save changes</Button>}
           <Button disabled={busy || (!on && (!!problem || missing.length > 0))} onClick={() => save(!on)}>{on ? "Turn off" : "Turn on"}</Button>
         </div>
-        {missing.length > 0 && <p className="w-full text-sm">Before you can turn it on, add {missing.join(", and ")}.</p>}
+        {missing.length > 0 && <p className="w-full text-sm">Before you can turn it on, add these in cPanel: {missing.join(", ")}.</p>}
         {(problem || error) && <p role="alert" className="text-destructive w-full text-sm">{problem || error}</p>}
       </div>
 
       <div className="grid gap-8 md:grid-cols-2">
         <div className="grid content-start gap-6">
           <div>
-            <h3 className="font-semibold">Places, in order</h3>
+            <h3 className="font-semibold">Places to start with</h3>
+            <p className="text-muted-foreground text-sm">After these it moves on to other US cities by itself.</p>
             <ul className="mt-2 max-h-72 divide-y overflow-auto rounded-md border">{places.map((p) => (
               <li key={p.label} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                 <span>{p.label} {done.has(p.label) && <Badge variant="outline">Searched</Badge>}</span>
@@ -90,6 +91,9 @@ export function AutopilotForm({ state, site, configure }: { state: State; site: 
           </fieldset>
         </div>
         <div className="grid content-start gap-4">
+          <div className="grid gap-1.5"><Label htmlFor="per-day" className="font-semibold">Emails a day</Label>
+            <Input id="per-day" type="number" min={1} max={250} className="w-28" value={perDay || ""} onChange={(e) => setPerDay(Number(e.target.value))} />
+            <p className="text-muted-foreground text-sm">More emails reach more people, but too many from a new mailbox land in spam.</p></div>
           <h3 className="font-semibold">Message</h3>
           <div className="grid gap-1.5"><Label htmlFor="auto-subject">Subject</Label>
             <Input id="auto-subject" value={template.subject} onChange={(e) => setTemplate({ ...template, subject: e.target.value })} /></div>

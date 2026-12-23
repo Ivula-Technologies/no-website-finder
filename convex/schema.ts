@@ -47,10 +47,17 @@ export default defineSchema({
     places: v.array(v.object({ ...placeV.fields, offset: v.number(), done: v.boolean() })),
     types: v.array(v.string()),
     template: templateV,
+    perDay: v.optional(v.number()),
     failures: v.number(), // in a row
     note: v.string(), // what it did last, or why it stopped
     noteAt: v.number(),
   }),
+
+  // Where the website is and who owns it, noted when the owner signs in. One row.
+  home: defineTable({ site: v.string(), owner: v.string() }),
+
+  // Proof, for the website, that a request really came from here. Gone once answered.
+  jobs: defineTable({ token: v.string() }).index("by_token", ["token"]),
 
   // People who asked not to be contacted. Never delete these.
   optOuts: defineTable({ email: v.string() }).index("by_email", ["email"]),
