@@ -166,19 +166,29 @@ export const genuine = query({
 });
 
 /** An answer from the website. `known` is false when it may have done the work without telling us. */
-async function site(ctx: ActionCtx, body: object): Promise<{ ok: true; data: any } | { ok: false; known: boolean; error: string }> {
+async function site(ctx: ActionCtx, body: object): Promise<{ ok: true; data: any } | { ok: false; known: boolean; blocked?: boolean; error: string }> {
   const token = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const home: { site: string; owner: string } | null = await ctx.runMutation(internal.autopilot.open, { token });
   if (!home) return { ok: false, known: true, error: "Sign in to the website once, so its address is known." };
   try {
-    const r = await fetch(`${home.site}/api/autopilot`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...body, token, owner: home.owner }),
-    });
-    const data = await r.json().catch(() => null);
-    if (r.ok && data) return { ok: true, data };
-    return { ok: false, known: typeof data?.error === "string", error: data?.error ?? `The website answered with error ${r.status}.` };
+    for (let attempt = 1; ; attempt++) {
+      const r = await fetch(`${home.site}/api/autopilot`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, token, owner: home.owner }),
+      });
+      const text = await r.text();
+      // The web host's bot check answered instead of the website, so nothing was done and it's safe to ask again.
+      if (text.includes("wsidchk") || text.includes("<title>One moment, please")) {
+        if (attempt >= 6) return { ok: false, known: true, blocked: true, error: "Your web host's bot check is blocking the autopilot. Ask the host to turn it off for this website." };
+        await new Promise((done) => setTimeout(done, 5000));
+        continue;
+      }
+      let data = null;
+      try { data = JSON.parse(text); } catch { /* not from the website's code */ }
+      if (r.ok && data) return { ok: true, data };
+      return { ok: false, known: typeof data?.error === "string", error: data?.error ?? `The website answered with error ${r.status}.` };
+    }
   } catch {
     return { ok: false, known: false, error: "The website didn't answer." };
   } finally {
@@ -205,7 +215,7 @@ export const tick = internalAction({
     if (todo?.find) {
       const { place, types } = todo.find;
       const r = await site(ctx, { do: "find", place, types, offset: place.offset });
-      if (!r.ok) return void (await ctx.runMutation(internal.autopilot.problem, { error: r.error, skip: r.known ? place.label : undefined }));
+      if (!r.ok) return void (await ctx.runMutation(internal.autopilot.problem, { error: r.error, skip: r.known && !r.blocked ? place.label : undefined }));
       await ctx.runMutation(internal.autopilot.found, { label: place.label, leads: r.data.leads, offset: r.data.offset, done: r.data.done });
     }
     if (todo?.send) {

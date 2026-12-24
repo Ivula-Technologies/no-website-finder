@@ -27,6 +27,7 @@ beforeEach(() => {
     asked.push(body);
     const a = answers.shift();
     if (a === "down") throw new Error("down");
+    if (a === "botcheck") return new Response("<html><title>One moment, please...</title>");
     if (a === "gateway") return new Response("<html>", { status: 504 });
     return Response.json(a ?? { status: "sent" });
   });
@@ -104,6 +105,16 @@ it("never repeats an email that may have been sent, and recovers by itself", asy
   expect((await status()).row).toMatchObject({ on: true, failures: 0, note: expect.stringContaining("Emailed") });
   await settle();
   expect(asked.filter((a) => a.do === "tell").map((a) => a.subject)).toEqual(["Your website outreach has a problem"]);
+});
+
+it("asks again when the host's bot check answers, without losing the business", async () => {
+  const { tick, rows, status } = await setup();
+  answers = [find(2), "botcheck", "botcheck", { status: "sent" }, ...Array(6).fill("botcheck")];
+  const run = async () => { const t = tick(); await vi.advanceTimersByTimeAsync(40_000); await t; };
+  await run(); await run();
+  expect((await rows())[0].status).toBe("contacted");
+  await run();
+  expect(await status()).toMatchObject({ sent: 1, waiting: 1, row: { on: true, failures: 1, note: expect.stringContaining("bot check") } });
 });
 
 it("tells the owner once when a client likes the design, retrying if it can't", async () => {
