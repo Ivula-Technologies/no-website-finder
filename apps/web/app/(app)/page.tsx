@@ -1,10 +1,12 @@
 "use client";
-import { SignInButton, UserButton } from "@clerk/nextjs";
-import { Authenticated, AuthLoading, Unauthenticated, useQuery } from "convex/react";
+import { SignInButton, useAuth, UserButton } from "@clerk/nextjs";
+import { Authenticated, AuthLoading, Unauthenticated, useMutation, useQuery } from "convex/react";
+import { useEffect } from "react";
 import { api } from "@convex/_generated/api";
 import { Autopilot } from "@/components/Autopilot";
 import Finder from "@/components/Finder";
 import { Button } from "@/components/ui/button";
+import { setTokenSource } from "@/lib/api";
 import { MODE } from "@/lib/env";
 import { useLiveLeads, useLocalLeads } from "@/lib/leads";
 
@@ -26,6 +28,13 @@ export default function Page() {
 
 function SignedIn() {
   const access = useQuery(api.access.mine);
+  const register = useMutation(api.autopilot.register);
+  const { getToken } = useAuth();
+  useEffect(() => {
+    if (!access) return;
+    setTokenSource(() => getToken({ template: "convex" }));
+    register({ site: location.origin }).catch(() => {}); // tried again next time
+  }, [access, getToken, register]);
   if (access === undefined) return <Notice>Loading…</Notice>;
   if (!access) {
     return (

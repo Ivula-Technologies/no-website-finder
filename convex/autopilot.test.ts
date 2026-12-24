@@ -18,13 +18,13 @@ let asked: any[] = [];
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv("ALLOWED_EMAILS", "owner@ivula.test");
-  vi.stubEnv("SITE_URL", "https://site.test/");
-  vi.stubEnv("AUTOPILOT_SECRET", "x".repeat(32));
   answers = []; asked = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     expect(url).toBe("https://site.test/api/autopilot");
-    expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${"x".repeat(32)}`);
-    asked.push(JSON.parse(init.body as string));
+    const body = JSON.parse(init.body as string);
+    expect(body.token).toMatch(/^[0-9a-f]{64}$/);
+    expect(body.owner).toBe("owner@ivula.test");
+    asked.push(body);
     const a = answers.shift();
     if (a === "down") throw new Error("down");
     if (a === "gateway") return new Response("<html>", { status: 504 });
@@ -36,9 +36,12 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers();
 async function setup(on = true) {
   const pub = convexTest(schema, modules);
   const me = pub.withIdentity({ email: "owner@ivula.test", emailVerified: true });
-  await me.mutation(api.autopilot.configure, { on, places: [place], types: [], template });
+  await me.mutation(api.autopilot.register, { site: "https://site.test" });
+  await me.mutation(api.autopilot.configure, { on, places: [place], types: [], template, perDay: 48 });
   return {
-    pub, me, tick: () => pub.action(internal.autopilot.tick, {}),
+    pub, me,
+    /** Half an hour later: with 48 a day, one email is due each time. */
+    tick: async (minutes = 30) => { vi.setSystemTime(Date.now() + minutes * 60_000); await pub.action(internal.autopilot.tick, {}); },
     rows: async () => (await me.query(api.leads.list, all)).page.reverse(),
     status: () => me.query(api.autopilot.status, {}),
     settle: () => pub.finishAllScheduledFunctions(vi.runAllTimers),
@@ -51,17 +54,35 @@ it("does nothing when off, and only the owner can change it", async () => {
   await tick();
   expect(asked).toEqual([]);
   await expect(pub.query(api.autopilot.status, {})).rejects.toThrow("access");
-  await expect(pub.mutation(api.autopilot.configure, { on: true, places: [place], types: [], template })).rejects.toThrow("access");
+  await expect(pub.mutation(api.autopilot.configure, { on: true, places: [place], types: [], template, perDay: 48 })).rejects.toThrow("access");
 });
 
-it("finds, then emails one at a time up to the daily limit of a new mailbox", async () => {
+it("finds, then emails one at a time, spread over the day", async () => {
   const { tick, rows, status } = await setup();
   answers = [find(8)];
-  for (let i = 0; i < 12; i++) await tick();
-  expect(asked.map((a) => a.do)).toEqual(["find", ...Array(5).fill("send")]);
-  expect(new Set(asked.slice(1).map((a) => a.lead.email)).size).toBe(5);
-  expect((await rows()).filter((r) => r.status === "contacted")).toHaveLength(5);
-  expect(await status()).toMatchObject({ sent: 5, limit: 5, waiting: 3 });
+  await tick(); await tick(); await tick(5); await tick(5); await tick(25); // too soon, too soon, due
+  expect(asked.map((a) => a.do)).toEqual(["find", "send", "send"]);
+  expect((await rows()).filter((r) => r.status === "contacted")).toHaveLength(2);
+  expect(await status()).toMatchObject({ sent: 2, limit: 48, waiting: 6 });
+});
+
+it("moves on to another city by itself", async () => {
+  const { tick, status } = await setup();
+  answers = [find(0), { place: { ...place, label: "Macon, GA" } }, find(1)];
+  await tick(); await tick(); await tick(); await tick();
+  expect(asked.map((a) => a.do)).toEqual(["find", "place", "find", "send"]);
+  expect(asked[1].skip).toEqual(["Chattanooga, TN"]);
+  expect((await status()).row).toMatchObject({ on: true, note: "Emailed Joe 1." });
+});
+
+it("only vouches for requests it is waiting on", async () => {
+  const { pub } = await setup();
+  expect(await pub.query(api.autopilot.genuine, { token: "x" })).toBe(false);
+  await pub.mutation(internal.autopilot.open, { token: "abc" });
+  expect(await pub.query(api.autopilot.genuine, { token: "abc" })).toBe(true);
+  await pub.mutation(internal.autopilot.close, { token: "abc" });
+  expect(await pub.query(api.autopilot.genuine, { token: "abc" })).toBe(false);
+  await expect(pub.mutation(api.autopilot.register, { site: "https://evil.test" })).rejects.toThrow("access");
 });
 
 it("skips a business that has a website, without using up the limit", async () => {
@@ -72,25 +93,17 @@ it("skips a business that has a website, without using up the limit", async () =
   expect((await status()).sent).toBe(0);
 });
 
-it("never repeats an email that may have been sent, and stops after 3 problems", async () => {
+it("never repeats an email that may have been sent, and recovers by itself", async () => {
   const { tick, status, settle } = await setup();
   answers = [find(6), "down", "gateway", { status: "failed", error: "535 bad login", stop: true }];
-  for (let i = 0; i < 6; i++) await tick();
+  for (let i = 0; i < 4; i++) await tick();
+  await tick(20); // waits an hour after 3 problems
   expect(asked.filter((a) => a.do === "send").map((a) => a.lead.name)).toEqual(["Joe 1", "Joe 2", "Joe 3"]);
-  expect((await status()).row).toMatchObject({ on: false, note: expect.stringContaining("535 bad login") });
-  expect((await status()).waiting).toBe(4); // Joe 3 certainly wasn't emailed, so is tried again
+  expect(await status()).toMatchObject({ waiting: 4, row: { on: true, failures: 3 } }); // Joe 3 certainly wasn't emailed
+  await tick(45);
+  expect((await status()).row).toMatchObject({ on: true, failures: 0, note: expect.stringContaining("Emailed") });
   await settle();
-  expect(asked.filter((a) => a.do === "tell").map((a) => a.subject)).toEqual(["Your website outreach has paused"]);
-});
-
-it("pauses when many opt out", async () => {
-  vi.stubEnv("OUTREACH_DAILY_LIMIT", "20");
-  const { pub, tick, rows, status } = await setup();
-  answers = [find(8)];
-  for (let i = 0; i < 6; i++) await tick();
-  for (const r of (await rows()).slice(0, 5)) await pub.mutation(api.outreach.optOut, { slug: r.slug });
-  await tick();
-  expect((await status()).row).toMatchObject({ on: false, note: expect.stringContaining("opted out") });
+  expect(asked.filter((a) => a.do === "tell").map((a) => a.subject)).toEqual(["Your website outreach has a problem"]);
 });
 
 it("tells the owner once when a client likes the design, retrying if it can't", async () => {

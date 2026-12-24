@@ -40,7 +40,7 @@ Whole states, straight to Excel files in `exports/`: `npm run state -- TN GA`, o
 
 **Convex from GitHub:** `.github/workflows/convex-deploy.yml` tests and deploys `convex/` on every push to `main`, so `npx convex deploy` never has to be run by hand. Do step 3 in the **production** deployment first, then create a production deploy key there and save it as the repository secret `CONVEX_DEPLOY_KEY`.
 
-`ALLOWED_EMAILS` is needed in both places: Convex uses it to protect saved leads, and the website to protect searching. If either is empty, nobody gets in.
+`ALLOWED_EMAILS` protects both saved leads and searching. If it is empty, nobody gets in. The website asks Convex who may use it, so it needs no Clerk secret key.
 
 **cPanel instead of Vercel:** skip step 4. Once Convex is deployed, build the package with the production values:
 
@@ -48,7 +48,7 @@ Whole states, straight to Excel files in `exports/`: `npm run state -- TN GA`, o
 NEXT_PUBLIC_CONVEX_URL=... NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=... npm run package:cpanel
 ```
 
-Extract `finder-cpanel.zip` in the application root of a Setup Node.js App (Node 20.9 or newer, startup file `server.js`), add `CLERK_SECRET_KEY`, `ALLOWED_EMAILS` and the email settings from `apps/web/.env.example` as environment variables there, and restart. Don't press *Run NPM Install*: everything is included. Set `MAX_PLACES` lower if the plan has under 1 GB of memory.
+Extract `finder-cpanel.zip` in the application root of a Setup Node.js App (Node 20.9 or newer, startup file `server.js`), add the email settings from `apps/web/.env.example` as environment variables there, and restart. Don't press *Run NPM Install*: everything is included. Set `MAX_PLACES` lower if the plan has under 1 GB of memory.
 
 `convex/_generated` is committed so the project typechecks before the first `npx convex dev`; that command regenerates it.
 
@@ -58,7 +58,7 @@ In *My leads*, tick businesses and choose *Email a design*. You review the messa
 
 - Set `SITE_URL`, `SMTP_*` and `OUTREACH_ADDRESS` (see `apps/web/.env.example`) where the website runs. Until then, sending is off.
 - Use a mailbox on your own domain. Resend and similar services don't allow cold email.
-- 5 emails go out per 24 hours in the first week, 10 in the second, then 20. Set `OUTREACH_DAILY_LIMIT` in Convex to change it, and raise it slowly.
+- At most 50 emails go out in 24 hours, by hand and autopilot together. Change it under *Autopilot*.
 - Set `OUTREACH_WHATSAPP` to give clients a WhatsApp number, in the signature and as a button on each design.
 - An address is never emailed twice, and anyone who opts out is never emailed again. `convex/outreach.ts` enforces both.
 - Every email says it is an advertisement and includes your postal address and an opt-out link, as US law (CAN-SPAM) requires.
@@ -67,12 +67,11 @@ In *My leads*, tick businesses and choose *Email a design*. You review the messa
 
 ## Autopilot
 
-Finds businesses, checks they have no website, and emails each a design, on weekdays during US working hours. You only hear from it when a business presses *I like it* on its design, or when it stops.
+Turn it on once under *Autopilot*. It finds businesses, checks they have no website, and emails each a design, day and night. When your places run out it moves on to other US cities. It emails you when a business presses *I like it* on its design. After 3 problems in a row it emails you once, then keeps trying every hour.
 
-1. Set `AUTOPILOT_SECRET` (24 or more random characters) and `SITE_URL` in the Convex dashboard, and the same `AUTOPILOT_SECRET` where the website runs.
-2. Turn it on under *Autopilot*, where you choose the places, business types and message.
+You choose how many emails a day (50 to begin with), spread evenly. Opt-outs are permanent, and no address is emailed twice.
 
-It sends 5 emails a day in the first week, 10 in the second, then 20. It turns itself off and emails you if 5 of the last 50 businesses opt out, after 3 problems in a row, or when every place has been covered. `convex/autopilot.ts` holds the schedule and rules, and calls the website's `/api/autopilot` to search and send.
+`convex/autopilot.ts` holds the schedule and rules, and calls the website's `/api/autopilot` to search and send. The website checks with Convex that each request is genuine, so there is no shared secret to set. Convex learns the website's address when you sign in.
 
 ## How it decides a business has no website
 

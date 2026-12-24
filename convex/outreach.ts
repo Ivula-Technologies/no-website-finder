@@ -5,17 +5,12 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { requireAccess } from "./access";
 
-const DAY = 86_400_000;
+export const DAY = 86_400_000;
 
-/**
- * Small on purpose: a mailbox that suddenly sends hundreds of emails gets marked as spam.
- * It starts at 5 a day, then 10 after a week and 20 after two, unless OUTREACH_DAILY_LIMIT is set.
- */
+/** How many emails may go out in 24 hours, and how many have. The owner sets the number under Autopilot. */
 export async function today(ctx: QueryCtx) {
   const recent = await ctx.db.query("outreach").withIndex("by_creation_time", (q) => q.gt("_creationTime", Date.now() - DAY)).collect();
-  const first = await ctx.db.query("outreach").first();
-  const age = first ? Date.now() - first._creationTime : 0;
-  const limit = Number(process.env.OUTREACH_DAILY_LIMIT) || (age < 7 * DAY ? 5 : age < 14 * DAY ? 10 : 20);
+  const limit = (await ctx.db.query("autopilot").first())?.perDay ?? (Number(process.env.OUTREACH_DAILY_LIMIT) || 50);
   return { sent: recent.filter((o) => o.status !== "failed").length, limit };
 }
 
@@ -34,7 +29,7 @@ export async function reserve(ctx: MutationCtx, id: Id<"leads">, sentBy: string)
   const before = await ctx.db.query("outreach").withIndex("by_email", (q) => q.eq("email", email)).collect();
   if (before.some((o) => o.status !== "failed")) return { skip: "Already emailed." };
   const { sent, limit } = await today(ctx);
-  if (sent >= limit) return { stop: `That's ${limit} emails in 24 hours, the daily limit. Send the rest tomorrow.` };
+  if (sent >= limit) return { stop: `That's ${limit} emails in 24 hours, the daily limit you set under Autopilot.` };
   const outreachId = await ctx.db.insert("outreach", { email, slug: lead.slug, status: "sending", sentBy });
   if (lead.queued) await ctx.db.patch(id, { queued: undefined });
   return { send: { outreachId, email, slug: lead.slug, name: lead.name, city: lead.city, category: lead.category, phone: lead.phone } };

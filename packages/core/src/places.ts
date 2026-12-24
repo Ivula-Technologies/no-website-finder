@@ -157,6 +157,17 @@ export async function suggestCities(query: string, limit = 8): Promise<City[]> {
   return hits.map(([name, state, county, lat, lon]) => ({ name, state, county, lat, lon }));
 }
 
+/** The next city for the autopilot: the biggest one it hasn't covered, leaving out those too big for one search. */
+export async function nextCity(skip: string[]) {
+  const seen = new Set(skip);
+  for (const [name, state, , lat, lon, population] of await cities()) {
+    const label = `${name}, ${state}`;
+    if (population < 5000) return null;
+    if (population <= 400_000 && !seen.has(label)) return { label, lat, lon, radius: 10 };
+  }
+  return null;
+}
+
 // ---------- search ----------
 
 function miles(lat1: number, lon1: number, lat2: number, lon2: number) {

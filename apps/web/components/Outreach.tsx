@@ -11,7 +11,7 @@ const KEY = "no-website-finder-template";
 export function storedTemplate(): Template {
   try { return { ...DEFAULT_TEMPLATE, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { return DEFAULT_TEMPLATE; }
 }
-let settings: Promise<{ missing: string[]; sender?: Sender; autopilot: boolean }> | undefined;
+let settings: Promise<{ missing: string[]; sender?: Sender }> | undefined;
 /** Loaded once. A failed load is tried again next time. */
 export function outreachSettings() {
   settings ??= call("/api/outreach").then((r) => r.json());

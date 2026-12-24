@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds finder-cpanel.zip for cPanel's Setup Node.js App:
 #   NEXT_PUBLIC_CONVEX_URL=... NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=... npm run package:cpanel
-# Only these two public values go in the package. The secret key is entered in cPanel.
+# Only these two public values go in the package. The mailbox password is entered in cPanel.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${NEXT_PUBLIC_CONVEX_URL:?is missing}" "${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?is missing}"

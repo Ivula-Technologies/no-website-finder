@@ -1,11 +1,17 @@
 "use client";
 
+let token: () => Promise<string | null> = async () => null;
+/** Set once signed in, so every request carries the sign-in token. */
+export const setTokenSource = (source: typeof token) => { token = source; };
+
 /** Calls one of the app's own routes, and turns failures into messages worth showing. */
 export async function call(url: string, body?: unknown): Promise<Response> {
   let r: Response;
   try {
-    r = await fetch(url, body === undefined ? undefined
-      : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const t = await token();
+    const headers: Record<string, string> = t ? { Authorization: `Bearer ${t}` } : {};
+    r = await fetch(url, body === undefined ? { headers }
+      : { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch {
     throw new Error("Could not reach the app. Check your connection and try again.");
   }

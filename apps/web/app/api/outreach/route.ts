@@ -1,17 +1,15 @@
-import { auth } from "@clerk/nextjs/server";
 import { buildEmail, templateProblem, type Template } from "@finder/core";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { fetchMutation } from "convex/nextjs";
 import { CONVEX_URL, MODE } from "@/lib/env";
-import { autopilotReady } from "@/lib/autopilot";
-import { BadRequest, guarded } from "@/lib/guard";
+import { BadRequest, guarded, signInToken } from "@/lib/guard";
 import { missingSettings, sendMail, sender, siteUrl } from "@/lib/mail";
 
 export const maxDuration = 120;
 
 /** What still has to be set up before emails can be sent. */
-export const GET = guarded(async () => Response.json({ missing: MODE === "live" ? missingSettings() : ["the live site"], sender: sender(), autopilot: autopilotReady() }));
+export const GET = guarded(async () => Response.json({ missing: MODE === "live" ? missingSettings() : ["the live site"], sender: sender() }));
 
 /** Send one email: { id, template }. Convex decides whether it may be sent. */
 export const POST = guarded(async (req) => {
@@ -21,8 +19,7 @@ export const POST = guarded(async (req) => {
   const problem = templateProblem(template);
   if (problem) throw new BadRequest(problem);
 
-  const token = await (await auth()).getToken({ template: "convex" });
-  const options = { url: CONVEX_URL, token: token ?? undefined };
+  const options = { url: CONVEX_URL, token: signInToken(req) };
   const { send, skip, stop } = await fetchMutation(api.outreach.claim, { id: id as Id<"leads"> }, options);
   if (!send) return Response.json({ skip, stop });
 
