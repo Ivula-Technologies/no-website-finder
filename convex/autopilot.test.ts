@@ -67,6 +67,14 @@ it("finds, then emails one at a time, spread over the day", async () => {
   expect(await status()).toMatchObject({ sent: 2, limit: 48, waiting: 6 });
 });
 
+it("doesn't wait half an hour after an email that failed", async () => {
+  const { tick, status } = await setup();
+  answers = [find(3), { status: "failed", error: "535 bad login", stop: true }, { status: "website", error: "joe.test" }, { status: "sent" }];
+  await tick(); await tick(); await tick(5); await tick(5); await tick(5);
+  expect(asked.map((a) => a.do)).toEqual(["find", "send", "send", "send"]);
+  expect((await status()).sent).toBe(1);
+});
+
 it("moves on to another city by itself", async () => {
   const { tick, status } = await setup();
   answers = [find(0), { place: { ...place, label: "Macon, GA" } }, find(1)];
