@@ -79,7 +79,8 @@ export const next = internalMutation({
     if (queue.length) {
       // Spread the day's emails out evenly: a burst looks like spam.
       const { sent, limit } = await today(ctx);
-      const last = await ctx.db.query("outreach").order("desc").first();
+      // One that failed never went out, so there's nothing to wait for.
+      const last = await ctx.db.query("outreach").order("desc").filter((q) => q.neq(q.field("status"), "failed")).first();
       if (sent >= limit || (last && Date.now() - last._creationTime < DAY / limit - 60_000)) return null;
       for (const lead of queue) {
         const { send } = await reserve(ctx, lead._id, ME);
