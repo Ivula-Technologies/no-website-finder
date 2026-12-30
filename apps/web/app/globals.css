@@ -77,3 +77,9 @@
   * { @apply border-border outline-ring/50; }
   body { @apply bg-background text-foreground font-sans; }
 }
+
+/* The drawings on the design pages draw themselves in. */
+@media (prefers-reduced-motion: no-preference) {
+  .design-line path { stroke-dasharray: 1; animation: design-draw 1.6s cubic-bezier(0.5, 0, 0.2, 1) both; }
+  @keyframes design-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+}
