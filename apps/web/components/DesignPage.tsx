@@ -1,8 +1,9 @@
-import { COMPANY, designFor, type Design, type Lead } from "@finder/core";
-import { archivo, figtree, fraunces } from "@/lib/fonts";
+import { ART, COMPANY, designFor, type Design, type Lead } from "@finder/core";
+import { DesignPicker } from "@/components/DesignPicker";
+import { DISPLAY, figtree } from "@/lib/fonts";
 
 export type Shown = Pick<Lead, "name" | "category" | "phone" | "address" | "city" | "state" | "zip">;
-type Part = { b: Shown; d: Design; tel?: string; phone?: string; place: string; map: string };
+type Part = { b: Shown; d: Design; display: string; tel?: string; phone?: string; place: string; map: string };
 
 const field = "rounded-md border border-neutral-400 bg-white px-3 py-2.5 text-base font-normal";
 
@@ -12,10 +13,10 @@ export function DesignPage({ business: b, slug, replyTo, whatsapp, thanks }: { b
   const phone = b.phone.split(", ")[0] || undefined;
   const place = [b.address, b.city, [b.state, b.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   const part: Part = {
-    b, d, phone, tel: phone && `tel:+1${phone.replace(/\D/g, "")}`, place,
+    b, d, phone, display: DISPLAY[d.font], tel: phone && `tel:+1${phone.replace(/\D/g, "")}`, place,
     map: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.name}, ${place}`)}`,
   };
-  const Layout = { bold: Bold, warm: Warm, calm: Calm }[d.layout];
+  const Layout = { poster: Poster, split: Split, sign: Sign }[d.layout];
   const reply = replyTo && `mailto:${replyTo}?subject=${encodeURIComponent(`Website for ${b.name}`)}`;
   const chat = whatsapp && `https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hi, I'm from ${b.name}. I saw the website design you made for us.`)}`;
   return (
@@ -27,7 +28,12 @@ export function DesignPage({ business: b, slug, replyTo, whatsapp, thanks }: { b
           {reply && <a href={reply}>Ask for changes</a>}
         </span>
       </aside>
-      <Layout {...part} />
+      <main>
+        <Layout {...part} />
+        <DesignPicker d={d} display={part.display} tel={part.tel} map={part.map} />
+        <Offers p={part} />
+        <Visit p={part} />
+      </main>
       <section id="reply" className="mt-auto bg-white px-5 py-14 text-neutral-900">
         <div className="mx-auto grid max-w-6xl gap-10 md:grid-cols-2">
           <div>
@@ -52,115 +58,124 @@ export function DesignPage({ business: b, slug, replyTo, whatsapp, thanks }: { b
   );
 }
 
-function Action({ tel, map, d, children, invert }: Part & { children: React.ReactNode; invert?: boolean }) {
-  const { main, onMain, soft, ink } = d.colors;
+/** The trade's drawing. Its line runs in from the nearest edge of the page, so it never crosses the words. */
+function Drawing({ d, className, color, right }: { d: Design; className: string; color: string; right?: boolean }) {
   return (
-    <a href={tel ?? map} className="inline-block rounded-md px-7 py-4 text-lg font-bold transition-opacity hover:opacity-85"
-      style={invert ? { background: soft, color: ink } : { background: main, color: onMain }}>{children}</a>
+    <svg viewBox="0 0 600 600" aria-hidden fill="none" stroke={color} strokeWidth="17" strokeLinecap="round" strokeLinejoin="round"
+      className={`design-line overflow-visible ${right ? "-scale-x-100" : ""} ${className}`}>
+      {ART[d.art].map((path, i) => <path key={i} d={path} pathLength={1} style={{ animationDelay: `${0.15 + i * 0.35}s` }} />)}
+    </svg>
   );
 }
 
-/** Trades and garages: loud, dark, and the phone number is the point. */
-function Bold(p: Part) {
-  const { b, d, phone, tel, place, map } = p;
-  const c = d.colors;
+function Top({ p, color, name }: { p: Part; color: string; name: boolean }) {
   return (
-    <main className={archivo.className}>
-      <section style={{ background: c.main, color: c.onMain }} className="px-5 pt-6 pb-16 md:pb-24">
-        <div className="mx-auto max-w-6xl">
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <span className="text-xl font-extrabold">{b.name}</span>
-            {phone && <a href={tel} className="text-lg font-semibold tabular-nums">{phone}</a>}
+    <header className="relative z-10 mx-auto flex w-full max-w-[86rem] flex-wrap items-center justify-between gap-x-8 gap-y-2 px-5 py-6 md:px-12" style={{ color }}>
+      <span className={`${p.display} text-2xl !leading-tight`}>{name ? p.b.name : [p.b.city, p.b.state].filter(Boolean).join(", ")}</span>
+      {p.phone && <a href={p.tel} className="text-lg font-bold tabular-nums">{p.phone}</a>}
+    </header>
+  );
+}
+
+function Go({ p, background, color }: { p: Part; background: string; color: string }) {
+  return <a href={p.tel ?? p.map} className="inline-block rounded-full px-8 py-4.5 text-lg font-bold transition-opacity hover:opacity-85" style={{ background, color }}>{p.phone ? p.d.action : "Find us"}</a>;
+}
+
+/** Smallest and largest headline size, held back so the longest word always fits across a phone. */
+const sized = (text: string, vw: number, max: number) => {
+  const longest = Math.max(...text.split(/[\s-]+/).map((w) => w.length), 6);
+  return { fontSize: `clamp(min(3.4rem, ${(130 / longest).toFixed(1)}vw), ${Math.min(vw, 88 / longest).toFixed(1)}vw, ${max}rem)`, overflowWrap: "anywhere" as const };
+};
+
+/** Trades, garages, gyms: a wall of color, with the drawing as big as it goes. */
+function Poster(p: Part) {
+  const { d } = p, c = d.colors;
+  return (
+    <section className="relative overflow-hidden" style={{ background: c.main, color: c.onMain }}>
+      <Top p={p} color={c.onMain} name />
+      <div className="mx-auto grid max-w-[86rem] items-end gap-6 px-5 pt-8 pb-14 md:min-h-[38rem] md:grid-cols-[1.45fr_1fr] md:px-12 md:pb-20">
+        <div className="relative z-10">
+          <h1 className={`${p.display} text-balance`} style={sized(d.headline, 9.4, 9)}>{d.headline}</h1>
+          <p className="mt-7 mb-9 max-w-[34ch] text-xl md:text-2xl">{d.intro}</p>
+          <Go p={p} background={c.onMain} color={c.main} />
+        </div>
+        <Drawing d={d} color={c.pop} right className="mx-auto w-[min(88%,22rem)] md:w-full" />
+      </div>
+    </section>
+  );
+}
+
+/** Salons, clinics, advisers: words on one side, the drawing on a panel of its own. */
+function Split(p: Part) {
+  const { d } = p, c = d.colors;
+  return (
+    <section className="overflow-hidden">
+      <div className={`grid md:min-h-[44rem] ${d.flip ? "md:grid-cols-[1fr_1.2fr]" : "md:grid-cols-[1.2fr_1fr]"}`}>
+        <div className={`flex flex-col ${d.flip ? "md:order-2" : ""}`}>
+          <Top p={p} color={c.ink} name />
+          <div className="my-auto px-5 pt-8 pb-14 md:px-12 md:py-16">
+            <h1 className={`${p.display} text-balance`} style={sized(d.headline, 6.6, 6.6)}>{d.headline}</h1>
+            <p className="mt-7 mb-9 max-w-[36ch] text-xl md:text-2xl">{d.intro}</p>
+            <Go p={p} background={c.main} color={c.onMain} />
           </div>
-          <h1 className="mt-20 max-w-[13ch] text-[clamp(2.9rem,9.5vw,7.5rem)] leading-[0.95] font-extrabold tracking-[-0.03em] text-balance [font-stretch:85%] md:mt-28">{d.headline}</h1>
-          <div className="mt-10 flex flex-wrap items-center gap-x-10 gap-y-6">
-            <Action {...p} invert>{phone ? `Call ${phone}` : "Find us"}</Action>
-            <p className="max-w-[36ch] text-lg">{d.intro}</p>
-          </div>
         </div>
-      </section>
-      <section className="mx-auto grid max-w-[74.5rem] gap-10 px-5 py-20 md:grid-cols-[1fr_2fr]">
-        <h2 className="text-3xl font-extrabold">{d.offerTitle}</h2>
-        <ul>{d.offers.map((o) => <li key={o} className="border-t-2 py-4 text-2xl font-semibold md:text-3xl" style={{ borderColor: c.ink }}>{o}</li>)}</ul>
-      </section>
-      <section style={{ background: c.soft, color: c.ink }} className="px-5 py-14">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-8">
-          <div><h2 className="text-3xl font-extrabold">{b.city ? `Serving ${b.city}` : "Find us"}</h2>
-            {place && <a className="mt-2 block text-lg underline underline-offset-4" href={map}>{place}</a>}</div>
-          {phone && <a href={tel} className="text-4xl font-extrabold tracking-tight tabular-nums md:text-6xl">{phone}</a>}
+        <div className="grid place-items-center overflow-hidden px-8 py-12" style={{ background: c.main }}>
+          <Drawing d={d} color={c.pop} className="w-[min(82%,30rem)]" />
         </div>
-      </section>
-    </main>
+      </div>
+    </section>
   );
 }
 
-/** Food, shops and places to visit: a sign over the door, then a menu. */
-function Warm(p: Part) {
-  const { b, d, phone, tel, place, map } = p;
-  const c = d.colors;
+/** Food, shops, places to go: the name is the sign over the door. */
+function Sign(p: Part) {
+  const { b, d } = p, c = d.colors;
   return (
-    <main>
-      <section className="px-5 pt-16 pb-14 text-center md:pt-24">
-        <h1 className={`${fraunces.className} mx-auto max-w-[14ch] text-[clamp(2.8rem,9vw,7rem)] leading-[0.98] font-semibold text-balance`} style={{ color: c.main }}>{b.name}</h1>
-        <p className="mx-auto mt-7 max-w-[42ch] text-xl text-balance">{d.intro}</p>
-        <div className="mt-9"><Action {...p}>{phone ? d.action : "Find us"}</Action></div>
-      </section>
-      <section className="px-5 py-16 md:py-24" style={{ background: c.main, color: c.onMain }}>
-        <p className={`${fraunces.className} mx-auto max-w-[16ch] text-center text-[clamp(2.2rem,6vw,4.5rem)] leading-[1.05] text-balance`}>{d.headline}</p>
-      </section>
-      <section style={{ background: c.soft }} className="px-5 py-20">
-        <div className="mx-auto max-w-2xl">
-          <h2 className={`${fraunces.className} text-center text-4xl font-semibold`}>{d.offerTitle}</h2>
-          <ul className="mt-10">{d.offers.map((o) => (
-            <li key={o} className="flex items-baseline gap-3 py-3 text-xl"><span>{o}</span><span aria-hidden className="grow border-b-2 border-dotted" style={{ borderColor: c.main }} /><span className="text-base">Your details</span></li>
-          ))}</ul>
+    <>
+      <section className="relative overflow-hidden" style={{ background: c.main, color: c.onMain }}>
+        <Top p={p} color={c.onMain} name={false} />
+        <div className={`mx-auto grid max-w-[86rem] items-center gap-8 px-5 pt-6 pb-16 md:min-h-[36rem] md:px-12 ${d.flip ? "md:grid-cols-[1fr_1.7fr]" : "md:grid-cols-[1.7fr_1fr]"}`}>
+          <h1 className={`${p.display} relative z-10 text-balance ${d.flip ? "md:order-2" : ""}`} style={sized(b.name, Math.min(13, 150 / Math.max(b.name.length, 12)), 11)}>{b.name}</h1>
+          <Drawing d={d} color={c.pop} right={!d.flip} className="mx-auto w-[min(78%,20rem)] md:w-full" />
         </div>
       </section>
-      <section className="mx-auto grid max-w-4xl gap-10 px-5 py-20 text-lg md:grid-cols-3">
-        <Info title="Visit" font={fraunces.className}>{place ? <a className="underline underline-offset-4" href={map}>{place}</a> : "Your address"}</Info>
-        <Info title="Call" font={fraunces.className}>{phone ? <a className="underline underline-offset-4" href={tel}>{phone}</a> : "Your phone number"}</Info>
-        <Info title="Hours" font={fraunces.className}>Your opening hours</Info>
+      <section className="px-5 py-16 md:px-12 md:py-24" style={{ background: c.soft }}>
+        <div className="mx-auto grid max-w-[80rem] items-end gap-8 md:grid-cols-[1.6fr_1fr]">
+          <p className={`${p.display} text-[clamp(2.7rem,6.4vw,6rem)] text-balance`}>{d.headline}</p>
+          <div><p className="mb-7 max-w-[34ch] text-xl md:text-2xl">{d.intro}</p><Go p={p} background={c.ink} color={c.bg} /></div>
+        </div>
       </section>
-    </main>
+    </>
   );
 }
 
-function Info({ title, font, children }: { title: string; font: string; children: React.ReactNode }) {
-  return <div><h2 className={`${font} mb-2 text-2xl font-semibold`}>{title}</h2>{children}</div>;
+function Offers({ p }: { p: Part }) {
+  const { d } = p, c = d.colors;
+  const dark = d.layout !== "sign";
+  return (
+    <section className="px-5 py-20 md:px-12 md:py-28" style={dark ? { background: c.soft } : { background: c.main, color: c.onMain }}>
+      <div className="mx-auto grid max-w-[80rem] gap-10 md:grid-cols-[1fr_1.5fr]">
+        <div><h2 className={`${p.display} text-[clamp(2.4rem,5vw,4.5rem)] text-balance`}>{d.offerTitle}</h2>
+          <p className="mt-4 max-w-[28ch] text-lg">Sample list. Yours would go here, with your own prices and photos.</p></div>
+        <ul>{d.offers.map((o) => <li key={o} className={`${p.display} border-t-2 border-current py-5 text-[clamp(1.7rem,3.4vw,3rem)] !leading-tight`}>{o}</li>)}</ul>
+      </div>
+    </section>
+  );
 }
 
-/** Appointments and advice: quiet, split in two, easy to book. */
-function Calm(p: Part) {
-  const { b, d, phone, tel, place, map } = p;
-  const c = d.colors;
+function Visit({ p }: { p: Part }) {
+  const { d, phone, tel, place, map } = p;
   return (
-    <main>
-      <header className="mx-auto flex max-w-[74.5rem] flex-wrap items-center justify-between gap-3 px-5 py-6">
-        <span className="text-xl font-bold">{b.name}</span>
-        {phone && <a href={tel} className="font-semibold tabular-nums">{phone}</a>}
-      </header>
-      <section className="mx-auto grid max-w-[74.5rem] gap-10 px-5 pt-6 pb-20 md:grid-cols-2 md:items-center">
-        <div>
-          <h1 className="text-[clamp(2.5rem,5.6vw,4.4rem)] leading-[1.04] font-semibold tracking-[-0.02em] text-balance">{d.headline}</h1>
-          <p className="mt-6 max-w-[44ch] text-xl">{d.intro}</p>
-          <div className="mt-9"><Action {...p}>{phone ? d.action : "Find us"}</Action></div>
-        </div>
-        <div role="img" aria-label="Space for your photo" className="relative grid aspect-[5/4] place-items-end overflow-hidden rounded-[2rem] md:aspect-[4/5]" style={{ background: c.soft }}>
-          <div className="absolute -top-[12%] -right-[18%] aspect-square w-[85%] rounded-full" style={{ background: c.main }} />
-          <span className="relative w-full p-7 text-lg font-semibold" style={{ color: c.ink }}>Your photo here</span>
-        </div>
-      </section>
-      <section style={{ background: c.main, color: c.onMain }} className="px-5 py-20">
-        <div className="mx-auto max-w-6xl">
-          <h2 className="text-4xl font-semibold">{d.offerTitle}</h2>
-          <ul className="mt-10 grid gap-x-12 gap-y-6 text-2xl sm:grid-cols-2">{d.offers.map((o) => <li key={o}>{o}</li>)}</ul>
-        </div>
-      </section>
-      <section className="mx-auto flex max-w-[74.5rem] flex-wrap items-end justify-between gap-8 px-5 py-20">
-        <div><h2 className="text-3xl font-semibold">Where to find us</h2>
-          {place ? <a className="mt-3 block text-xl underline underline-offset-4" href={map}>{place}</a> : <p className="mt-3 text-xl">Your address</p>}</div>
-        {phone && <a href={tel} className="text-3xl font-semibold tabular-nums" style={{ color: c.main }}>{phone}</a>}
-      </section>
-    </main>
+    <section className="px-5 py-20 md:px-12 md:py-28">
+      <div className="mx-auto max-w-[80rem]">
+        <h2 className={`${p.display} text-[clamp(2.4rem,5vw,4.5rem)] text-balance`}>{phone ? "Give us a call." : "Come and see us."}</h2>
+        {phone && <a href={tel} className={`${p.display} mt-5 block text-[clamp(2.75rem,11vw,10rem)] whitespace-nowrap tabular-nums transition-opacity hover:opacity-70`}>{phone.replace(/[()]/g, "").replace("-", " ")}</a>}
+        <dl className="mt-10 grid gap-8 text-xl md:grid-cols-3">
+          {([["Where", place ? <a key="a" className="underline underline-offset-4" href={map} target="_blank" rel="noopener noreferrer">{place}</a> : "Your address"], ["Open", "Your opening hours"], ["Follow", "Your Facebook and Instagram"]] as const).map(([k, v]) => (
+            <div key={k} className="border-t-2 pt-4" style={{ borderColor: d.colors.ink }}><dt className="font-bold">{k}</dt><dd className="mt-1">{v}</dd></div>
+          ))}
+        </dl>
+      </div>
+    </section>
   );
 }
